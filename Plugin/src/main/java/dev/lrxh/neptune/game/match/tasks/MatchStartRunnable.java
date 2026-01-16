@@ -1,5 +1,11 @@
 package dev.lrxh.neptune.game.match.tasks;
 
+import java.util.UUID;
+
+import org.bukkit.Bukkit;
+import org.bukkit.Sound;
+import org.bukkit.entity.Player;
+
 import dev.lrxh.api.events.MatchStartEvent;
 import dev.lrxh.neptune.API;
 import dev.lrxh.neptune.configs.impl.MessagesLocale;
@@ -13,24 +19,18 @@ import dev.lrxh.neptune.providers.clickable.Replacement;
 import dev.lrxh.neptune.utils.CC;
 import dev.lrxh.neptune.utils.Time;
 import dev.lrxh.neptune.utils.tasks.NeptuneRunnable;
-import org.bukkit.Bukkit;
-import org.bukkit.Sound;
-import org.bukkit.entity.Player;
-
-import java.util.UUID;
 
 public class MatchStartRunnable extends NeptuneRunnable {
 
     private final Match match;
     private int startTimer;
+    private boolean teleported = false;
+    private boolean waitingForTeleport = false;
+    private int teleportDelay = 3;
 
     public MatchStartRunnable(Match match) {
         this.match = match;
         this.startTimer = match instanceof FfaFightMatch ? 5 : 3;
-
-        match.teleportToPositions();
-        match.setupParticipants();
-        match.checkRules();
 
         match.getTime().setStop(true);
         match.getTime().setZero();
@@ -40,6 +40,24 @@ public class MatchStartRunnable extends NeptuneRunnable {
     public void run() {
         if (match.isEnded()) {
             stop();
+            return;
+        }
+
+        if (!teleported) {
+            if (waitingForTeleport) {
+                return;
+            }
+            
+            teleportDelay--;
+            if (teleportDelay <= 0) {
+                waitingForTeleport = true;
+                match.teleportToPositions(() -> {
+                    match.setupParticipants();
+                    match.checkRules();
+                    teleported = true;
+                    waitingForTeleport = false;
+                });
+            }
             return;
         }
 

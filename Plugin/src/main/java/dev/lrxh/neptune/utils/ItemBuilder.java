@@ -24,7 +24,13 @@ public class ItemBuilder {
     }
 
     public ItemBuilder(String material) {
-        item = new ItemStack(Objects.requireNonNullElse(Material.valueOf(material), Material.AIR));
+        ItemStack temp;
+        try {
+            temp = new ItemStack(Objects.requireNonNullElse(Material.valueOf(material), Material.AIR));
+        } catch (IllegalArgumentException e) {
+            temp = new ItemStack(Material.BARRIER);
+        }
+        item = temp;
     }
 
     public ItemBuilder(String material, UUID playerUUID) {
@@ -36,13 +42,19 @@ public class ItemBuilder {
 
         Player player = Bukkit.getPlayer(playerUUID);
 
+        ItemStack temp;
         if (nMaterial != null && player != null) {
-            item = nMaterial.getItem(player);
+            temp = nMaterial.getItem(player);
         } else if (material != null) {
-            item = new ItemStack(Objects.requireNonNullElse(Material.valueOf(material), Material.AIR));
+            try {
+                temp = new ItemStack(Objects.requireNonNullElse(Material.valueOf(material), Material.AIR));
+            } catch (IllegalArgumentException e) {
+                temp = new ItemStack(Material.BARRIER);
+            }
         } else {
-            item = new ItemStack(Material.AIR);
+            temp = new ItemStack(Material.AIR);
         }
+        item = temp;
     }
 
     public ItemBuilder(ItemStack itemStack) {
@@ -72,7 +84,8 @@ public class ItemBuilder {
                         DataComponentTypes.TRIM,
                         DataComponentTypes.BANNER_PATTERNS,
                         DataComponentTypes.FIREWORKS,
-                        DataComponentTypes.JUKEBOX_PLAYABLE
+                        DataComponentTypes.JUKEBOX_PLAYABLE,
+                        DataComponentTypes.UNBREAKABLE
                 ).build();
         item.setData(DataComponentTypes.TOOLTIP_DISPLAY, hideAttributes);
     }
@@ -83,6 +96,7 @@ public class ItemBuilder {
             meta.setUnbreakable(true);
             item.setItemMeta(meta);
         }
+        clearFlags();
         return this;
     }
 

@@ -1,5 +1,12 @@
 package dev.lrxh.neptune.game.duel.menu;
 
+import java.util.UUID;
+
+import org.bukkit.Bukkit;
+import org.bukkit.entity.Player;
+import org.bukkit.event.inventory.ClickType;
+import org.bukkit.inventory.ItemStack;
+
 import dev.lrxh.neptune.API;
 import dev.lrxh.neptune.Neptune;
 import dev.lrxh.neptune.configs.impl.MenusLocale;
@@ -9,12 +16,6 @@ import dev.lrxh.neptune.profile.impl.Profile;
 import dev.lrxh.neptune.utils.CC;
 import dev.lrxh.neptune.utils.ItemBuilder;
 import dev.lrxh.neptune.utils.menu.Button;
-import org.bukkit.Bukkit;
-import org.bukkit.entity.Player;
-import org.bukkit.event.inventory.ClickType;
-import org.bukkit.inventory.ItemStack;
-
-import java.util.UUID;
 
 public class KitSelectButton extends Button {
     private final Kit kit;
@@ -43,7 +44,7 @@ public class KitSelectButton extends Button {
             if (profile == null) return;
             kit.getRandomArena().thenAccept(arena -> {
                 if (arena == null) {
-                    player.sendMessage(CC.error("No arena found, please contact and admin"));
+                    player.sendMessage(CC.error("No arena found, please contact an admin"));
                     return;
                 }
                 DuelRequest duelRequest = new DuelRequest(player.getUniqueId(), kit, arena, true, 1);

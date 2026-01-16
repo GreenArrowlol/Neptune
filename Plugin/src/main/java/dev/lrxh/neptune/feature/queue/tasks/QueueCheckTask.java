@@ -1,5 +1,14 @@
 package dev.lrxh.neptune.feature.queue.tasks;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Queue;
+import java.util.UUID;
+
+import org.bukkit.Bukkit;
+import org.bukkit.entity.Player;
+
 import dev.lrxh.neptune.API;
 import dev.lrxh.neptune.configs.impl.MessagesLocale;
 import dev.lrxh.neptune.feature.queue.QueueEntry;
@@ -17,12 +26,6 @@ import dev.lrxh.neptune.utils.CC;
 import dev.lrxh.neptune.utils.PlayerUtil;
 import dev.lrxh.neptune.utils.tasks.NeptuneRunnable;
 import dev.lrxh.neptune.utils.tasks.TaskScheduler;
-import org.bukkit.Bukkit;
-import org.bukkit.entity.Player;
-
-import java.util.Map;
-import java.util.Queue;
-import java.util.UUID;
 
 public class QueueCheckTask extends NeptuneRunnable {
     @Override
@@ -41,13 +44,22 @@ public class QueueCheckTask extends NeptuneRunnable {
             Kit kit = entry.getKey();
             Queue<QueueEntry> kitQueue = entry.getValue();
 
-
             if (kitQueue.size() < 2) {
                 continue;
             }
 
-            QueueEntry queueEntry1 = QueueService.get().poll(kit);
-            QueueEntry queueEntry2 = QueueService.get().poll(kit);
+            List<QueueEntry> queueList = new ArrayList<>(kitQueue);
+            QueueEntry[] matchedPair = findCompatiblePair(queueList);
+            
+            if (matchedPair == null) {
+                continue;
+            }
+
+            QueueEntry queueEntry1 = matchedPair[0];
+            QueueEntry queueEntry2 = matchedPair[1];
+
+            QueueService.get().remove(queueEntry1);
+            QueueService.get().remove(queueEntry2);
 
             UUID uuid1 = queueEntry1.getUuid();
             UUID uuid2 = queueEntry2.getUuid();
@@ -55,37 +67,23 @@ public class QueueCheckTask extends NeptuneRunnable {
             Profile profile1 = API.getProfile(uuid1);
             Profile profile2 = API.getProfile(uuid2);
 
-            profile1.setState(ProfileState.IN_LOBBY);
-            profile2.setState(ProfileState.IN_LOBBY);
-
-            if (!queueEntry1.getKit().equals(queueEntry2.getKit())) {
-                QueueService.get().add(queueEntry1, false);
-                QueueService.get().add(queueEntry2, false);
-                continue;
-            }
-
-            SettingData settings1 = profile1.getSettingData();
-            SettingData settings2 = profile2.getSettingData();
+            Player player1 = Bukkit.getPlayer(uuid1);
+            Player player2 = Bukkit.getPlayer(uuid2);
 
             int ping1 = PlayerUtil.getPing(uuid1);
             int ping2 = PlayerUtil.getPing(uuid2);
 
-            if (!(ping2 <= settings1.getMaxPing() && ping1 <= settings2.getMaxPing())) {
-                QueueService.get().add(queueEntry1, false);
-                QueueService.get().add(queueEntry2, false);
-                continue;
-            }
-
-            Player player1 = Bukkit.getPlayer(uuid1);
-            Player player2 = Bukkit.getPlayer(uuid2);
-            if (player1 == null || player2 == null) {
-                continue;
-            }
+            profile1.setState(ProfileState.IN_LOBBY);
+            profile2.setState(ProfileState.IN_LOBBY);
 
             kit.getRandomArena().thenAccept(arena -> {
                 if (arena == null) {
                     PlayerUtil.sendMessage(uuid1, CC.error("No valid arena was found for this kit!"));
                     PlayerUtil.sendMessage(uuid2, CC.error("No valid arena was found for this kit!"));
+                    QueueService.get().add(queueEntry1, false);
+                    QueueService.get().add(queueEntry2, false);
+                    profile1.setState(ProfileState.IN_QUEUE);
+                    profile2.setState(ProfileState.IN_QUEUE);
                     return;
                 }
 
@@ -117,8 +115,47 @@ public class QueueCheckTask extends NeptuneRunnable {
                                 kit.is(KitRule.BEST_OF_THREE) ? 3 : 1);
                     }
                 });
+            }).exceptionally(ex -> {
+                QueueService.get().add(queueEntry1, false);
+                QueueService.get().add(queueEntry2, false);
+                profile1.setState(ProfileState.IN_QUEUE);
+                profile2.setState(ProfileState.IN_QUEUE);
+                ex.printStackTrace();
+                return null;
             });
         }
+    }
+
+    private QueueEntry[] findCompatiblePair(List<QueueEntry> queueList) {
+        for (int i = 0; i < queueList.size(); i++) {
+            QueueEntry entry1 = queueList.get(i);
+            UUID uuid1 = entry1.getUuid();
+            Profile profile1 = API.getProfile(uuid1);
+            Player player1 = Bukkit.getPlayer(uuid1);
+
+            if (profile1 == null || player1 == null) continue;
+
+            SettingData settings1 = profile1.getSettingData();
+            int ping1 = PlayerUtil.getPing(uuid1);
+
+            for (int j = i + 1; j < queueList.size(); j++) {
+                QueueEntry entry2 = queueList.get(j);
+                UUID uuid2 = entry2.getUuid();
+                Profile profile2 = API.getProfile(uuid2);
+                Player player2 = Bukkit.getPlayer(uuid2);
+
+                if (profile2 == null || player2 == null) continue;
+                if (!entry1.getKit().equals(entry2.getKit())) continue;
+
+                SettingData settings2 = profile2.getSettingData();
+                int ping2 = PlayerUtil.getPing(uuid2);
+
+                if (ping2 <= settings1.getMaxPing() && ping1 <= settings2.getMaxPing()) {
+                    return new QueueEntry[]{entry1, entry2};
+                }
+            }
+        }
+        return null;
     }
 
 }

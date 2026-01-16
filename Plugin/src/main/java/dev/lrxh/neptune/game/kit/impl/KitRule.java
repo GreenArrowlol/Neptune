@@ -1,8 +1,9 @@
 package dev.lrxh.neptune.game.kit.impl;
 
+import org.bukkit.Material;
+
 import dev.lrxh.api.kit.IKitRule;
 import lombok.Getter;
-import org.bukkit.Material;
 
 @Getter
 public enum KitRule implements IKitRule {
@@ -14,6 +15,7 @@ public enum KitRule implements IKitRule {
     DENY_MOVEMENT(Material.WATER_BUCKET, "Allow/Deny Movement on match start", "Deny Movement", "denyMovement"),
     BOXING(Material.DIAMOND_CHESTPLATE, "Allow/Deny Boxing", "Boxing", "boxing"),
     ALLOW_ARENA_BREAK(Material.WOODEN_AXE, "Allow Players to break blocks from the arena (They need to be whitelisted)", "Arena Break", "arenaBreak"),
+    BREAK_ALL_BLOCKS(Material.DIAMOND_PICKAXE, "Allow Players to break ANY block in the arena without whitelisting", "Break All Blocks", "breakAllBlocks"),
     DAMAGE(Material.DIAMOND_SWORD, "Allow/Deny Players to take Damage", "Damage", "damage"),
     BEST_OF_THREE(Material.GOLDEN_AXE, "If enabled Players would need to win 3 times", "Best of 3", "bestOfThree"),
     SATURATION_HEAL(Material.GOLDEN_APPLE, "If Players should regen from saturation", "Natural Regeneration", "saturationHeal"),
@@ -26,7 +28,8 @@ public enum KitRule implements IKitRule {
     DROPPER(Material.DROPPER, "Allow/Deny Dropper", "Dropper", "dropper"),
     ENDERPEARL_COOLDOWN(Material.ENDER_PEARL, "Enderpearls have a 15s delay when being used.", "Enderpearl cooldown", "enderpearlCooldown"),
     SATURATION(Material.ENCHANTED_GOLDEN_APPLE, "Allow/Deny Saturation from eating", "Saturation", "saturation"),
-    AUTO_IGNITE(Material.TNT, "Whether to automatically ignite TNT / creepers", "Auto Ignite", "autoIgnite");
+    AUTO_IGNITE(Material.TNT, "Whether to automatically ignite TNT / creepers", "Auto Ignite", "autoIgnite"),
+    ALLOW_SPAWN_EGGS(Material.CREEPER_SPAWN_EGG, "Allow/Deny Players to use Mob Spawn Eggs", "Allow Spawn Eggs", "allowSpawnEggs");
     private final String description;
     private final String name;
     private final Material icon;

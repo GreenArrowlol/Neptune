@@ -1,15 +1,5 @@
 package dev.lrxh.neptune.utils;
 
-import dev.lrxh.neptune.providers.clickable.Replacement;
-import lombok.experimental.UtilityClass;
-import net.kyori.adventure.text.minimessage.MiniMessage;
-import org.bukkit.Color;
-import org.bukkit.Material;
-import org.bukkit.inventory.ItemStack;
-import org.bukkit.inventory.meta.LeatherArmorMeta;
-import org.bukkit.util.io.BukkitObjectInputStream;
-import org.bukkit.util.io.BukkitObjectOutputStream;
-
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -19,6 +9,17 @@ import java.util.Base64;
 import java.util.List;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
+
+import org.bukkit.Color;
+import org.bukkit.Material;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.LeatherArmorMeta;
+import org.bukkit.util.io.BukkitObjectInputStream;
+import org.bukkit.util.io.BukkitObjectOutputStream;
+
+import dev.lrxh.neptune.providers.clickable.Replacement;
+import lombok.experimental.UtilityClass;
+import net.kyori.adventure.text.minimessage.MiniMessage;
 
 @UtilityClass
 public class ItemUtils {
@@ -70,7 +71,7 @@ public class ItemUtils {
             dataOutput.close();
         } catch (IOException e) {
             ServerUtils.error("Occurred while saving items " + e.getMessage());
-            return null;
+            return "";
         }
 
         return Base64.getEncoder().encodeToString(outputStream.toByteArray());
@@ -85,7 +86,7 @@ public class ItemUtils {
             dataOutput.close();
         } catch (IOException e) {
             ServerUtils.error("Occurred while saving item " + e.getMessage());
-            return null;
+            return "";
         }
 
         return Base64.getEncoder().encodeToString(outputStream.toByteArray());

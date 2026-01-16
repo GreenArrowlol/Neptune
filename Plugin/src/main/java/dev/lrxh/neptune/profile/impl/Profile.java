@@ -1,5 +1,16 @@
 package dev.lrxh.neptune.profile.impl;
 
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+
+import org.bukkit.Bukkit;
+import org.bukkit.entity.Player;
+import org.bukkit.permissions.PermissionAttachmentInfo;
+
 import dev.lrxh.api.profile.IProfile;
 import dev.lrxh.api.profile.IProfileState;
 import dev.lrxh.neptune.API;
@@ -17,7 +28,11 @@ import dev.lrxh.neptune.game.kit.Kit;
 import dev.lrxh.neptune.game.kit.KitService;
 import dev.lrxh.neptune.game.kit.procedure.KitProcedure;
 import dev.lrxh.neptune.game.match.Match;
-import dev.lrxh.neptune.profile.data.*;
+import dev.lrxh.neptune.profile.data.GameData;
+import dev.lrxh.neptune.profile.data.KitData;
+import dev.lrxh.neptune.profile.data.ProfileState;
+import dev.lrxh.neptune.profile.data.SettingData;
+import dev.lrxh.neptune.profile.data.Visibility;
 import dev.lrxh.neptune.providers.clickable.ClickableComponent;
 import dev.lrxh.neptune.providers.clickable.Replacement;
 import dev.lrxh.neptune.providers.database.DatabaseService;
@@ -29,12 +44,6 @@ import dev.lrxh.neptune.utils.tasks.NeptuneRunnable;
 import lombok.Getter;
 import lombok.Setter;
 import net.kyori.adventure.text.TextComponent;
-import org.bukkit.Bukkit;
-import org.bukkit.entity.Player;
-import org.bukkit.permissions.PermissionAttachmentInfo;
-
-import java.util.*;
-import java.util.concurrent.CompletableFuture;
 
 @Getter
 @Setter
@@ -42,8 +51,7 @@ public class Profile implements IProfile {
     private final UUID playerUUID;
     private Map<String, Cooldown> cooldowns;
     private String username;
-    private ProfileState state; // for main plugin, if this was set to ProfileState.IN_CUSTOM, it will use
-    // customState instead
+    private ProfileState state;
     private String customState;
     private Neptune plugin;
     private GameData gameData;

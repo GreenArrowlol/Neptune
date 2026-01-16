@@ -31,7 +31,7 @@ public class SettingData {
     }
 
     public void increasePing() {
-        if (maxPing == 350) return;
+        if (maxPing == 1000) return;
         maxPing += 10;
     }
 

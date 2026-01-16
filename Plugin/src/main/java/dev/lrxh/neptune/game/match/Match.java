@@ -1,5 +1,25 @@
 package dev.lrxh.neptune.game.match;
 
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.Consumer;
+
+import org.bukkit.Bukkit;
+import org.bukkit.GameMode;
+import org.bukkit.Location;
+import org.bukkit.Sound;
+import org.bukkit.attribute.Attribute;
+import org.bukkit.block.data.BlockData;
+import org.bukkit.entity.Entity;
+import org.bukkit.entity.Player;
+import org.bukkit.scoreboard.Criteria;
+import org.bukkit.scoreboard.DisplaySlot;
+import org.bukkit.scoreboard.Objective;
+
 import dev.lrxh.api.events.MatchSpectatorAddEvent;
 import dev.lrxh.api.events.MatchSpectatorRemoveEvent;
 import dev.lrxh.api.match.IMatch;
@@ -30,20 +50,6 @@ import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.Setter;
 import net.kyori.adventure.text.TextComponent;
-import org.bukkit.Bukkit;
-import org.bukkit.GameMode;
-import org.bukkit.Location;
-import org.bukkit.Sound;
-import org.bukkit.attribute.Attribute;
-import org.bukkit.block.data.BlockData;
-import org.bukkit.entity.Entity;
-import org.bukkit.entity.Player;
-import org.bukkit.scoreboard.Criteria;
-import org.bukkit.scoreboard.DisplaySlot;
-import org.bukkit.scoreboard.Objective;
-
-import java.util.*;
-import java.util.function.Consumer;
 
 @AllArgsConstructor
 @Getter
@@ -419,20 +425,47 @@ public abstract class Match implements IMatch {
         }
     }
 
-    public void teleportToPositions() {
+    public void teleportToPositions(Runnable onComplete) {
+        int[] remaining = {participants.size()};
+        
         for (Participant participant : participants) {
-            teleportPlayerToPosition(participant);
+            teleportPlayerToPosition(participant, () -> {
+                remaining[0]--;
+                if (remaining[0] <= 0 && onComplete != null) {
+                    onComplete.run();
+                }
+            });
+        }
+        
+        if (participants.isEmpty() && onComplete != null) {
+            onComplete.run();
         }
     }
 
-    public void teleportPlayerToPosition(Participant participant) {
+    public void teleportPlayerToPosition(Participant participant, Runnable onComplete) {
         Location location = participant.getColor().equals(ParticipantColor.RED) ? arena.getRedSpawn()
                 : arena.getBlueSpawn();
 
         Player player = participant.getPlayer();
-        if (player == null)
+        if (player == null) {
+            if (onComplete != null) onComplete.run();
             return;
-        player.teleport(location);
+        }
+
+        location.getWorld().getChunkAtAsync(location).thenAccept(chunk -> {
+            if (player.isOnline()) {
+                player.teleport(location);
+            }
+            if (onComplete != null) onComplete.run();
+        });
+    }
+
+    public void teleportToPositions() {
+        teleportToPositions(null);
+    }
+
+    public void teleportPlayerToPosition(Participant participant) {
+        teleportPlayerToPosition(participant, null);
     }
 
     public abstract void win(Participant winner);

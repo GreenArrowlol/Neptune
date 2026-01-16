@@ -1,27 +1,44 @@
 package dev.lrxh.neptune.providers.listeners;
 
-import dev.lrxh.neptune.API;
-import dev.lrxh.neptune.Neptune;
-import dev.lrxh.neptune.profile.data.ProfileState;
-import dev.lrxh.neptune.profile.impl.Profile;
-import dev.lrxh.neptune.utils.CC;
+import java.util.Objects;
+
 import org.bukkit.GameMode;
 import org.bukkit.Material;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
-import org.bukkit.event.block.*;
-import org.bukkit.event.entity.*;
+import org.bukkit.event.block.Action;
+import org.bukkit.event.block.BlockBreakEvent;
+import org.bukkit.event.block.BlockPlaceEvent;
+import org.bukkit.event.block.BlockSpreadEvent;
+import org.bukkit.event.block.LeavesDecayEvent;
+import org.bukkit.event.block.MoistureChangeEvent;
+import org.bukkit.event.entity.CreatureSpawnEvent;
+import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.entity.EntityDamageEvent;
+import org.bukkit.event.entity.EntityPickupItemEvent;
+import org.bukkit.event.entity.EntityPotionEffectEvent;
+import org.bukkit.event.entity.FoodLevelChangeEvent;
+import org.bukkit.event.entity.ProjectileHitEvent;
 import org.bukkit.event.hanging.HangingBreakEvent;
 import org.bukkit.event.inventory.CraftItemEvent;
 import org.bukkit.event.inventory.InventoryType;
-import org.bukkit.event.player.*;
+import org.bukkit.event.player.PlayerBucketEmptyEvent;
+import org.bukkit.event.player.PlayerDropItemEvent;
+import org.bukkit.event.player.PlayerInteractEntityEvent;
+import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.event.player.PlayerRespawnEvent;
 import org.bukkit.event.weather.WeatherChangeEvent;
 import org.bukkit.metadata.FixedMetadataValue;
 import org.bukkit.potion.PotionEffect;
 
-import java.util.Objects;
+import dev.lrxh.neptune.API;
+import dev.lrxh.neptune.Neptune;
+import dev.lrxh.neptune.game.kit.impl.KitRule;
+import dev.lrxh.neptune.profile.data.ProfileState;
+import dev.lrxh.neptune.profile.impl.Profile;
+import dev.lrxh.neptune.utils.CC;
 
 public class GlobalListener implements Listener {
 
@@ -33,9 +50,25 @@ public class GlobalListener implements Listener {
 
     @EventHandler
     public void onCreatureSpawnEvent(CreatureSpawnEvent event) {
-        if (event.getSpawnReason().equals(CreatureSpawnEvent.SpawnReason.SPAWNER_EGG) || event.getSpawnReason().equals(CreatureSpawnEvent.SpawnReason.BUCKET)) {
+        if (event.getSpawnReason().equals(CreatureSpawnEvent.SpawnReason.BUCKET)) {
             return;
         }
+        
+        if (event.getSpawnReason().equals(CreatureSpawnEvent.SpawnReason.SPAWNER_EGG)) {
+            for (Player player : event.getLocation().getWorld().getPlayers()) {
+                Profile profile = API.getProfile(player);
+                if (profile == null || isPlayerNotInMatch(profile)) continue;
+                
+                if (profile.getMatch() != null && profile.getMatch().getKit() != null) {
+                    if (profile.getMatch().getKit().getRules().getOrDefault(KitRule.ALLOW_SPAWN_EGGS, false)) {
+                        return;
+                    }
+                }
+            }
+            event.setCancelled(true);
+            return;
+        }
+        
         event.setCancelled(true);
     }
 

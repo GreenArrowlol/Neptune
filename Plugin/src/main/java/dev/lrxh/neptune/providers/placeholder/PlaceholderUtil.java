@@ -136,7 +136,6 @@ public class PlaceholderUtil {
                             opponent.getCombo() > 1 ? "&e(" + opponent.getCombo() + " Combo)" : "");
                     line = line.replaceAll("<opponent-hits>", String.valueOf(opponent.getHits()));
                     line = line.replaceAll("<diffrence>", participant.getHitsDifference(opponent));
-                    // fixes the typo
                     line = line.replaceAll("<difference>", participant.getHitsDifference(opponent));
                     line = line.replaceAll("<points>", String.valueOf(participant.getPoints()));
                     line = line.replaceAll("<opponent-points>", String.valueOf(opponent.getPoints()));

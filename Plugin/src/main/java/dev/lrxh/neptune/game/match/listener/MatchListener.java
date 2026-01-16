@@ -1,5 +1,55 @@
 package dev.lrxh.neptune.game.match.listener;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+import org.bukkit.Bukkit;
+import org.bukkit.GameMode;
+import org.bukkit.Location;
+import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
+import org.bukkit.block.Block;
+import org.bukkit.entity.AreaEffectCloud;
+import org.bukkit.entity.Creeper;
+import org.bukkit.entity.EnderCrystal;
+import org.bukkit.entity.Entity;
+import org.bukkit.entity.EntityType;
+import org.bukkit.entity.Player;
+import org.bukkit.entity.Projectile;
+import org.bukkit.entity.TNTPrimed;
+import org.bukkit.entity.ThrownPotion;
+import org.bukkit.entity.WindCharge;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
+import org.bukkit.event.block.Action;
+import org.bukkit.event.block.BlockBreakEvent;
+import org.bukkit.event.block.BlockDropItemEvent;
+import org.bukkit.event.block.BlockExplodeEvent;
+import org.bukkit.event.block.BlockPlaceEvent;
+import org.bukkit.event.entity.CreatureSpawnEvent;
+import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.entity.EntityDamageEvent;
+import org.bukkit.event.entity.EntityExplodeEvent;
+import org.bukkit.event.entity.EntityPickupItemEvent;
+import org.bukkit.event.entity.EntityRegainHealthEvent;
+import org.bukkit.event.entity.EntitySpawnEvent;
+import org.bukkit.event.entity.FoodLevelChangeEvent;
+import org.bukkit.event.entity.PlayerDeathEvent;
+import org.bukkit.event.entity.ProjectileHitEvent;
+import org.bukkit.event.player.PlayerBucketEmptyEvent;
+import org.bukkit.event.player.PlayerDropItemEvent;
+import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.event.player.PlayerMoveEvent;
+import org.bukkit.event.vehicle.VehicleEnterEvent;
+import org.bukkit.event.vehicle.VehicleExitEvent;
+import org.bukkit.inventory.EquipmentSlot;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.persistence.PersistentDataType;
+import org.bukkit.projectiles.ProjectileSource;
+
 import dev.lrxh.api.events.MatchParticipantDeathEvent;
 import dev.lrxh.neptune.API;
 import dev.lrxh.neptune.Neptune;
@@ -25,28 +75,6 @@ import dev.lrxh.neptune.utils.WorldUtils;
 import dev.lrxh.neptune.utils.tasks.NeptuneRunnable;
 import io.papermc.paper.event.block.BlockBreakBlockEvent;
 import io.papermc.paper.event.entity.EntityPushedByEntityAttackEvent;
-import org.bukkit.*;
-import org.bukkit.block.Block;
-import org.bukkit.entity.*;
-import org.bukkit.event.EventHandler;
-import org.bukkit.event.EventPriority;
-import org.bukkit.event.Listener;
-import org.bukkit.event.block.*;
-import org.bukkit.event.entity.*;
-import org.bukkit.event.player.PlayerBucketEmptyEvent;
-import org.bukkit.event.player.PlayerDropItemEvent;
-import org.bukkit.event.player.PlayerInteractEvent;
-import org.bukkit.event.player.PlayerMoveEvent;
-import org.bukkit.event.vehicle.VehicleEnterEvent;
-import org.bukkit.event.vehicle.VehicleExitEvent;
-import org.bukkit.inventory.ItemStack;
-import org.bukkit.persistence.PersistentDataType;
-import org.bukkit.projectiles.ProjectileSource;
-
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Optional;
-import java.util.UUID;
 
 public class MatchListener implements Listener {
     private final NamespacedKey explosiveOwnerKey;
@@ -73,7 +101,16 @@ public class MatchListener implements Listener {
             if (player == null)
                 return;
 
-            getMatchForPlayer(player).ifPresent(match -> match.getEntities().add(crystal));
+            crystal.setShowingBottom(false);
+            crystal.setBeamTarget(null);
+            
+            getMatchForPlayer(player).ifPresent(match -> {
+                match.getEntities().add(crystal);
+                crystal.getPersistentDataContainer().set(
+                        explosiveOwnerKey,
+                        PersistentDataType.STRING,
+                        player.getUniqueId().toString());
+            });
         }
     }
 
@@ -101,7 +138,6 @@ public class MatchListener implements Listener {
         if (profile.getState() == ProfileState.IN_CUSTOM)
             return;
 
-        // Cancel if not in match
         if (!isPlayerInMatch(profile)) {
             event.setCancelled(true);
             return;
@@ -119,14 +155,12 @@ public class MatchListener implements Listener {
 
             VirtualArena arena = match.getArena();
 
-            // Check height limit
             if (blockLocation.getY() >= arena.getBuildLimit()) {
                 event.setCancelled(true);
                 player.sendMessage(CC.color("&cYou have reached build limit!"));
                 return;
             }
 
-            // Check arena boundaries
             if (!LocationUtil.isInside(blockLocation, arena.getMin(), arena.getMax())) {
                 event.setCancelled(true);
                 player.sendMessage(CC.color("&cYou can't build outside the arena!"));
@@ -181,20 +215,109 @@ public class MatchListener implements Listener {
         Optional<Profile> profileOpt = getProfile(event.getPlayer());
         if (profileOpt.isEmpty())
             return;
-        if (!profileOpt.get().getMatch().getKit().getRules().get(KitRule.AUTO_IGNITE))
+        
+        boolean autoIgniteEnabled = profileOpt.get().getMatch().getKit().getRules().get(KitRule.AUTO_IGNITE);
+        boolean spawnEggsAllowed = profileOpt.get().getMatch().getKit().getRules().getOrDefault(KitRule.ALLOW_SPAWN_EGGS, false);
+        
+        if (!autoIgniteEnabled && !spawnEggsAllowed)
             return;
+            
         Location spawnLocation = event.getInteractionPoint();
         if (spawnLocation == null)
             return;
         Creeper creeper = (Creeper) spawnLocation.getWorld().spawnEntity(spawnLocation, EntityType.CREEPER,
                 CreatureSpawnEvent.SpawnReason.SPAWNER_EGG);
-        creeper.ignite();
+        
+        if (autoIgniteEnabled) {
+            creeper.ignite();
+        }
+        
         creeper.getPersistentDataContainer().set(
                 explosiveOwnerKey,
                 PersistentDataType.STRING,
                 event.getPlayer().getUniqueId().toString());
         profileOpt.get().getMatch().getEntities().add(creeper);
+        
+        if (event.getHand() == EquipmentSlot.HAND) {
+            ItemStack handItem = event.getPlayer().getInventory().getItemInMainHand();
+            if (handItem.getAmount() > 1) {
+                handItem.setAmount(handItem.getAmount() - 1);
+            } else {
+                event.getPlayer().getInventory().setItemInMainHand(new ItemStack(Material.AIR));
+            }
+        } else if (event.getHand() == EquipmentSlot.OFF_HAND) {
+            ItemStack offHandItem = event.getPlayer().getInventory().getItemInOffHand();
+            if (offHandItem.getAmount() > 1) {
+                offHandItem.setAmount(offHandItem.getAmount() - 1);
+            } else {
+                event.getPlayer().getInventory().setItemInOffHand(new ItemStack(Material.AIR));
+            }
+        }
+        
         event.setCancelled(true);
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST)
+    public void onEndCrystalPlace(PlayerInteractEvent event) {
+        if (event.getAction() != Action.RIGHT_CLICK_BLOCK)
+            return;
+        if (event.getItem() == null || event.getItem().getType() != Material.END_CRYSTAL)
+            return;
+        
+        Block clickedBlock = event.getClickedBlock();
+        if (clickedBlock == null)
+            return;
+        
+        Material blockType = clickedBlock.getType();
+        if (blockType != Material.OBSIDIAN && blockType != Material.BEDROCK)
+            return;
+            
+        Optional<Profile> profileOpt = getProfile(event.getPlayer());
+        if (profileOpt.isEmpty())
+            return;
+        
+        Profile profile = profileOpt.get();
+        if (profile.getMatch() == null)
+            return;
+        
+        Location spawnLocation = clickedBlock.getLocation().clone().add(0.5, 1, 0.5);
+        
+        boolean crystalExists = spawnLocation.getWorld().getNearbyEntities(spawnLocation, 0.5, 1.0, 0.5).stream()
+                .anyMatch(e -> e instanceof EnderCrystal);
+        
+        if (crystalExists) {
+            event.setCancelled(true);
+            return;
+        }
+        
+        event.setCancelled(true);
+        
+        EnderCrystal crystal = (EnderCrystal) spawnLocation.getWorld().spawnEntity(spawnLocation, EntityType.END_CRYSTAL);
+        crystal.setShowingBottom(false);
+        crystal.setBeamTarget(null);
+        
+        crystal.getPersistentDataContainer().set(
+                explosiveOwnerKey,
+                PersistentDataType.STRING,
+                event.getPlayer().getUniqueId().toString());
+        profile.getMatch().getEntities().add(crystal);
+        
+        Player player = event.getPlayer();
+        if (event.getHand() == EquipmentSlot.HAND) {
+            ItemStack handItem = player.getInventory().getItemInMainHand();
+            if (handItem.getAmount() > 1) {
+                handItem.setAmount(handItem.getAmount() - 1);
+            } else {
+                player.getInventory().setItemInMainHand(new ItemStack(Material.AIR));
+            }
+        } else if (event.getHand() == EquipmentSlot.OFF_HAND) {
+            ItemStack offHandItem = player.getInventory().getItemInOffHand();
+            if (offHandItem.getAmount() > 1) {
+                offHandItem.setAmount(offHandItem.getAmount() - 1);
+            } else {
+                player.getInventory().setItemInOffHand(new ItemStack(Material.AIR));
+            }
+        }
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
@@ -247,6 +370,7 @@ public class MatchListener implements Listener {
                 PersistentDataType.STRING);
 
         if (uuid == null || uuid.isEmpty()) {
+            event.blockList().clear();
             return;
         }
 
@@ -254,11 +378,25 @@ public class MatchListener implements Listener {
         try {
             player = Bukkit.getPlayer(UUID.fromString(uuid));
         } catch (IllegalArgumentException e) {
-            event.setCancelled(true);
+            event.blockList().clear();
+            return;
+        }
+        
+        if (player == null) {
+            event.blockList().clear();
             return;
         }
 
-        getMatchForPlayer(player).ifPresent(match -> {
+        getMatchForPlayer(player).ifPresentOrElse(match -> {
+            if (!match.getKit().is(KitRule.ALLOW_ARENA_BREAK) && !match.getKit().is(KitRule.BREAK_ALL_BLOCKS)) {
+                event.blockList().clear();
+                return;
+            }
+            
+            if (match.getKit().is(KitRule.BREAK_ALL_BLOCKS)) {
+                return;
+            }
+            
             VirtualArena arena = match.getArena();
             List<Block> originalBlocks = new ArrayList<>(event.blockList());
             List<Block> allowedBlocks = originalBlocks.stream()
@@ -266,7 +404,7 @@ public class MatchListener implements Listener {
                     .toList();
             event.blockList().clear();
             event.blockList().addAll(allowedBlocks);
-        });
+        }, () -> event.blockList().clear());
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
@@ -378,7 +516,6 @@ public class MatchListener implements Listener {
             return;
         }
 
-        // Check if both players are in matches
         if (getProfile(shooter).isEmpty() || getProfile(target).isEmpty()) {
             event.setCancelled(true);
             return;
@@ -439,7 +576,6 @@ public class MatchListener implements Listener {
                 return;
             }
 
-            // Check if attacker is in match
             if (!isPlayerInMatch(profile)) {
                 event.setCancelled(true);
                 return;
@@ -567,7 +703,6 @@ public class MatchListener implements Listener {
                 return;
             }
 
-            // Cancel if either player is not in match
             if (!isPlayerInMatch(profile) || !isPlayerInMatch(attackerProfile)) {
                 event.setCancelled(true);
                 return;
@@ -721,7 +856,6 @@ public class MatchListener implements Listener {
         Material blockType = clickedBlock.getType();
 
         if (isStrippable(blockType)) {
-            // Only cancel if player is in match
             Player player = event.getPlayer();
             Optional<Profile> profileOpt = getProfile(player);
             if (profileOpt.isPresent()) {
@@ -836,7 +970,7 @@ public class MatchListener implements Listener {
         }
     }
 
-    @EventHandler
+    @EventHandler(priority = EventPriority.HIGHEST)
     public void onBlockBreakEvent(BlockBreakEvent event) {
         Player player = event.getPlayer();
         if (player.getGameMode() == GameMode.CREATIVE)
@@ -863,14 +997,19 @@ public class MatchListener implements Listener {
         Material blockType = event.getBlock().getType();
         Location blockLocation = event.getBlock().getLocation();
 
-        if (blockType == Material.FIRE)
+        if (blockType == Material.FIRE) {
+            event.setCancelled(false);
             return;
-        if (blockType.name().contains("BED"))
+        }
+        if (blockType.name().contains("BED")) {
             return;
+        }
 
         boolean cancel = true;
 
         if (match.getKit().is(KitRule.BUILD) && match.getPlacedBlocks().contains(blockLocation)) {
+            cancel = false;
+        } else if (match.getKit().is(KitRule.BREAK_ALL_BLOCKS)) {
             cancel = false;
         } else if (match.getKit().is(KitRule.ALLOW_ARENA_BREAK)) {
             if (arena.getWhitelistedBlocks().contains(blockType)) {
@@ -892,7 +1031,7 @@ public class MatchListener implements Listener {
         event.getDrops().clear();
     }
 
-    @EventHandler()
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = false)
     public void onBedBreak(BlockBreakEvent event) {
         Player player = event.getPlayer();
         if (player.getGameMode() == GameMode.CREATIVE)
@@ -914,36 +1053,47 @@ public class MatchListener implements Listener {
         if (!match.getKit().is(KitRule.BED_WARS))
             return;
 
-        if (match.getKit().is(KitRule.BED_WARS)) {
-            if (blockType == Material.OAK_PLANKS || blockType == Material.END_STONE) {
-                event.setCancelled(false);
+        if (blockType.toString().contains("BED")) {
+            Participant participant = match.getParticipant(player.getUniqueId());
+            if (participant == null)
+                return;
+
+            String blockName = blockType.toString();
+            boolean isRedBed = blockName.contains("RED");
+            boolean isBlueBed = blockName.contains("BLUE") || blockName.contains("LIGHT_BLUE") || blockName.contains("CYAN");
+            
+            boolean isOwnBed = (participant.getColor().equals(ParticipantColor.RED) && isRedBed) ||
+                               (participant.getColor().equals(ParticipantColor.BLUE) && isBlueBed);
+
+            Location bed = event.getBlock().getLocation();
+            Location spawn = match.getSpawn(participant);
+            Participant opponent = participant.getOpponent();
+            if (opponent == null) return;
+            Location opponentSpawn = match.getSpawn(opponent);
+            
+            boolean isCloserToOwnSpawn = bed.distanceSquared(spawn) <= bed.distanceSquared(opponentSpawn);
+
+            if (isOwnBed || isCloserToOwnSpawn) {
+                event.setCancelled(true);
+                event.setDropItems(false);
+                participant.sendMessage(MessagesLocale.CANT_BREAK_OWN_BED);
+                return;
             }
+
+            event.setCancelled(false);
+            event.setDropItems(false);
+            match.breakBed(opponent, participant);
+            match.sendTitle(opponent, CC.color(MessagesLocale.BED_BREAK_TITLE.getString()),
+                    CC.color(MessagesLocale.BED_BREAK_FOOTER.getString()), 20);
+            match.broadcast(
+                    opponent.getColor().equals(ParticipantColor.RED) ? MessagesLocale.RED_BED_BROKEN_MESSAGE
+                            : MessagesLocale.BLUE_BED_BROKEN_MESSAGE,
+                    new Replacement("<player>", participant.getNameColored()));
+            return;
         }
 
-        if (match.getKit().is(KitRule.BED_WARS)) {
-            if (event.getBlock().getType().toString().contains("BED")) {
-                Location bed = event.getBlock().getLocation();
-
-                Participant participant = match.getParticipant(player.getUniqueId());
-                if (participant == null)
-                    return;
-                Location spawn = match.getSpawn(participant);
-                Participant opponent = participant.getOpponent();
-                Location opponentSpawn = match.getSpawn(opponent);
-                if (bed.distanceSquared(spawn) > bed.distanceSquared(opponentSpawn)) {
-                    event.setDropItems(false);
-                    match.breakBed(opponent, participant);
-                    match.sendTitle(opponent, CC.color(MessagesLocale.BED_BREAK_TITLE.getString()),
-                            CC.color(MessagesLocale.BED_BREAK_FOOTER.getString()), 20);
-                    match.broadcast(
-                            opponent.getColor().equals(ParticipantColor.RED) ? MessagesLocale.RED_BED_BROKEN_MESSAGE
-                                    : MessagesLocale.BLUE_BED_BROKEN_MESSAGE,
-                            new Replacement("<player>", participant.getNameColored()));
-                } else {
-                    event.setCancelled(true);
-                    participant.sendMessage(MessagesLocale.CANT_BREAK_OWN_BED);
-                }
-            }
+        if (blockType == Material.OAK_PLANKS || blockType == Material.END_STONE) {
+            event.setCancelled(false);
         }
     }
 
@@ -983,6 +1133,15 @@ public class MatchListener implements Listener {
         }
 
         getMatchForPlayer(player).ifPresent(match -> {
+            if (!match.getKit().is(KitRule.ALLOW_ARENA_BREAK) && !match.getKit().is(KitRule.BREAK_ALL_BLOCKS)) {
+                event.blockList().clear();
+                return;
+            }
+            
+            if (match.getKit().is(KitRule.BREAK_ALL_BLOCKS)) {
+                return;
+            }
+            
             VirtualArena arena = match.getArena();
             List<Block> originalBlocks = new ArrayList<>(event.blockList());
             List<Block> allowedBlocks = originalBlocks.stream()

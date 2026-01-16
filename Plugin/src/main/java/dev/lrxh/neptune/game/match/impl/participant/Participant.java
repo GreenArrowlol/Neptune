@@ -1,5 +1,13 @@
 package dev.lrxh.neptune.game.match.impl.participant;
 
+import java.util.Optional;
+import java.util.UUID;
+
+import org.bukkit.Bukkit;
+import org.bukkit.Location;
+import org.bukkit.Sound;
+import org.bukkit.entity.Player;
+
 import dev.lrxh.api.match.IMatch;
 import dev.lrxh.api.match.participant.IParticipant;
 import dev.lrxh.neptune.API;
@@ -14,13 +22,6 @@ import dev.lrxh.neptune.utils.PlayerUtil;
 import dev.lrxh.neptune.utils.Time;
 import lombok.Data;
 import net.kyori.adventure.text.TextComponent;
-import org.bukkit.Bukkit;
-import org.bukkit.Location;
-import org.bukkit.Sound;
-import org.bukkit.entity.Player;
-
-import java.util.Optional;
-import java.util.UUID;
 
 @Data
 public class Participant implements IParticipant {
@@ -41,11 +42,7 @@ public class Participant implements IParticipant {
     private boolean frozen = false;
     private boolean bedBroken;
     private Time time;
-
-    // ELO CHANGES
     private int eloChange = 0;
-
-    // PARKOUR GAME RULE
     private Location currentCheckPoint;
     private int checkPoint = 0;
 
@@ -109,7 +106,12 @@ public class Participant implements IParticipant {
         Player player = getPlayer();
         if (player == null)
             return;
-        player.teleport(location);
+
+        location.getWorld().getChunkAtAsync(location).thenAccept(chunk -> {
+            if (player.isOnline()) {
+                player.teleport(location);
+            }
+        });
     }
 
     public void playKillEffect() {

@@ -1,14 +1,15 @@
 package dev.lrxh.neptune.game.arena;
 
+import java.util.List;
+import java.util.Objects;
+
+import org.bukkit.Location;
+import org.bukkit.Material;
+
 import dev.lrxh.api.arena.IArena;
 import dev.lrxh.blockChanger.world.VirtualWorld;
 import lombok.Getter;
 import lombok.Setter;
-import org.bukkit.Location;
-import org.bukkit.Material;
-
-import java.util.List;
-import java.util.Objects;
 
 @Getter
 public class VirtualArena implements IArena {
@@ -67,12 +68,10 @@ public class VirtualArena implements IArena {
 
     @Override
     public void restore() {
-        //TODO: Find a better way to restore virtual worlds other than creating a CuboidSnapshot
     }
 
     @Override
     public void delete(boolean save) {
-        //Empty since you can't delete a virtual arena
     }
 
     @Override

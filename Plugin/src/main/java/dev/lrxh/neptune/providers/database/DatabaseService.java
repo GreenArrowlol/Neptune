@@ -1,15 +1,16 @@
 package dev.lrxh.neptune.providers.database;
 
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+import org.bukkit.Bukkit;
+
 import dev.lrxh.neptune.Neptune;
 import dev.lrxh.neptune.configs.impl.SettingsLocale;
 import dev.lrxh.neptune.providers.database.impl.DatabaseType;
 import dev.lrxh.neptune.providers.database.impl.IDatabase;
 import dev.lrxh.neptune.utils.ServerUtils;
 import lombok.Getter;
-import org.bukkit.Bukkit;
-
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 @Getter
 public class DatabaseService {
@@ -19,7 +20,7 @@ public class DatabaseService {
 
     public DatabaseService() {
         String uri = SettingsLocale.URI.getString();
-        if (uri != null && (uri.isEmpty() || uri.equals("NONE")) &&
+        if (uri == null || (uri.isEmpty() || uri.equals("NONE")) &&
                 !SettingsLocale.DATABASE_TYPE.getString().equalsIgnoreCase("SQLITE")) {
             ServerUtils.error("URI is missing or empty");
             Bukkit.getPluginManager().disablePlugin(Neptune.get());

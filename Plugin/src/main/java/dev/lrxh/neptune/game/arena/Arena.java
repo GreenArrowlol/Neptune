@@ -1,24 +1,33 @@
 package dev.lrxh.neptune.game.arena;
 
-import com.google.common.collect.Lists;
-import dev.lrxh.api.arena.IArena;
-import dev.lrxh.blockChanger.BlockChanger;
-import dev.lrxh.blockChanger.snapshot.CuboidSnapshot;
-import dev.lrxh.neptune.game.kit.KitService;
-import lombok.Getter;
-import lombok.Setter;
-import org.bukkit.*;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Random;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+
+import org.bukkit.Difficulty;
+import org.bukkit.GameRule;
+import org.bukkit.Location;
+import org.bukkit.Material;
+import org.bukkit.World;
+import org.bukkit.WorldCreator;
+import org.bukkit.WorldType;
 import org.bukkit.block.Biome;
 import org.bukkit.generator.BiomeProvider;
 import org.bukkit.generator.ChunkGenerator;
 import org.bukkit.generator.WorldInfo;
 import org.jetbrains.annotations.NotNull;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Random;
-import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
+import com.google.common.collect.Lists;
+
+import dev.lrxh.api.arena.IArena;
+import dev.lrxh.blockChanger.BlockChanger;
+import dev.lrxh.blockChanger.snapshot.CuboidSnapshot;
+import dev.lrxh.neptune.Neptune;
+import dev.lrxh.neptune.game.kit.KitService;
+import lombok.Getter;
+import lombok.Setter;
 
 @Getter
 @Setter
@@ -160,6 +169,14 @@ public class Arena implements IArena {
         BlockChanger.createVirtualWorld(creator).thenAccept(virtualWorld -> {
             try {
                 World world = virtualWorld.getWorld();
+
+                org.bukkit.Bukkit.getScheduler().runTask(Neptune.get(), () -> {
+                    world.setGameRule(GameRule.ANNOUNCE_ADVANCEMENTS, false);
+                    world.setGameRule(GameRule.DO_WEATHER_CYCLE, false);
+                    world.setGameRule(GameRule.DO_DAYLIGHT_CYCLE, false);
+                    world.setGameRule(GameRule.DO_IMMEDIATE_RESPAWN, true);
+                    world.setDifficulty(Difficulty.HARD);
+                });
 
                 Location min = this.min.clone();
                 min.setWorld(world);

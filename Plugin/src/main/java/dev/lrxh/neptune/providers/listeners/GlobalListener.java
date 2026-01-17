@@ -10,6 +10,7 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.block.BlockBreakEvent;
+import org.bukkit.event.block.BlockFromToEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.block.BlockSpreadEvent;
 import org.bukkit.event.block.LeavesDecayEvent;
@@ -113,6 +114,24 @@ public class GlobalListener implements Listener {
 
     @EventHandler
     public void onBlockSpread(BlockSpreadEvent event) {
+        event.setCancelled(true);
+    }
+
+    @EventHandler(priority = EventPriority.HIGH)
+    public void onLiquidFlow(BlockFromToEvent event) {
+        Material type = event.getBlock().getType();
+        if (type != Material.WATER && type != Material.LAVA) {
+            return;
+        }
+        
+        for (Player player : event.getBlock().getWorld().getPlayers()) {
+            Profile profile = API.getProfile(player);
+            if (profile != null && profile.getMatch() != null && 
+                (profile.getState() == ProfileState.IN_GAME || profile.getState() == ProfileState.IN_SPECTATOR)) {
+                return;
+            }
+        }
+        
         event.setCancelled(true);
     }
 

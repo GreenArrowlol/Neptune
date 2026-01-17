@@ -926,7 +926,8 @@ public class MatchListener implements Listener {
             }
 
             if (event.getCause() != EntityDamageEvent.DamageCause.FALL) {
-                event.setDamage(event.getDamage() * kit.getDamageMultiplier());
+                double multiplier = getDamageMultiplier(event, kit);
+                event.setDamage(event.getDamage() * multiplier);
             }
         }
     }
@@ -1218,5 +1219,27 @@ public class MatchListener implements Listener {
         return Optional.ofNullable(profile)
                 .filter(this::isPlayerInMatch)
                 .map(Profile::getMatch);
+    }
+
+    private double getDamageMultiplier(EntityDamageEvent event, Kit kit) {
+        EntityDamageEvent.DamageCause cause = event.getCause();
+
+        if (cause == EntityDamageEvent.DamageCause.ENTITY_ATTACK || 
+            cause == EntityDamageEvent.DamageCause.ENTITY_SWEEP_ATTACK) {
+            return kit.getMeleeDamageMultiplier();
+        }
+
+        if (cause == EntityDamageEvent.DamageCause.ENTITY_EXPLOSION ||
+            cause == EntityDamageEvent.DamageCause.BLOCK_EXPLOSION) {
+            if (event instanceof EntityDamageByEntityEvent entityEvent) {
+                Entity damager = entityEvent.getDamager();
+                if (damager.getType() == EntityType.END_CRYSTAL) {
+                    return kit.getCrystalDamageMultiplier();
+                }
+            }
+            return kit.getExplosionDamageMultiplier();
+        }
+
+        return kit.getDamageMultiplier();
     }
 }

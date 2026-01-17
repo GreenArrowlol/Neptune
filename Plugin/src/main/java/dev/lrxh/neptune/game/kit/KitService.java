@@ -45,6 +45,9 @@ public class KitService extends IService implements IKitService {
                 int kitEditorSlot = config.getInt(path + "kitEditor-slot", slot);
                 double health = config.getDouble(path + "health", 20);
                 double damageMultiplier = config.getDouble(path + "damage-multiplier", 1.0);
+                double meleeDamageMultiplier = config.getDouble(path + "melee-damage-multiplier", 1.0);
+                double crystalDamageMultiplier = config.getDouble(path + "crystal-damage-multiplier", 1.0);
+                double explosionDamageMultiplier = config.getDouble(path + "explosion-damage-multiplier", 1.0);
 
                 HashSet<Arena> arenas = new HashSet<>();
                 if (!config.getStringList(path + "arenas").isEmpty()) {
@@ -70,7 +73,7 @@ public class KitService extends IService implements IKitService {
                     }
                 }
 
-                kits.add(new Kit(kitName, displayName, items, arenas, icon, rules, slot, health, kitEditorSlot, potionEffects, damageMultiplier));
+                kits.add(new Kit(kitName, displayName, items, arenas, icon, rules, slot, health, kitEditorSlot, potionEffects, damageMultiplier, meleeDamageMultiplier, crystalDamageMultiplier, explosionDamageMultiplier));
             }
         }
     }
@@ -103,6 +106,9 @@ public class KitService extends IService implements IKitService {
             values.add(new Value("health", kit.getHealth()));
             values.add(new Value("kitEditor-slot", kit.getKitEditorSlot()));
             values.add(new Value("damage-multiplier", kit.getDamageMultiplier()));
+            values.add(new Value("melee-damage-multiplier", kit.getMeleeDamageMultiplier()));
+            values.add(new Value("crystal-damage-multiplier", kit.getCrystalDamageMultiplier()));
+            values.add(new Value("explosion-damage-multiplier", kit.getExplosionDamageMultiplier()));
 
             for (Map.Entry<KitRule, Boolean> kitRuleEntry : kit.getRules().entrySet()) {
                 values.add(new Value(kitRuleEntry.getKey().getSaveName(), kit.is(kitRuleEntry.getKey())));
@@ -173,7 +179,10 @@ public class KitService extends IService implements IKitService {
                 kit.getHealth(),
                 kit.getKitEditorSlot(),
                 kit.getPotionEffects(),
-                kit.getDamageMultiplier()
+                kit.getDamageMultiplier(),
+                kit.getMeleeDamageMultiplier(),
+                kit.getCrystalDamageMultiplier(),
+                kit.getExplosionDamageMultiplier()
         );
     }
 }

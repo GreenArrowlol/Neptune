@@ -73,13 +73,15 @@ public class QueueCheckTask extends NeptuneRunnable {
             int ping1 = PlayerUtil.getPing(uuid1);
             int ping2 = PlayerUtil.getPing(uuid2);
 
-            profile1.setState(ProfileState.IN_LOBBY);
-            profile2.setState(ProfileState.IN_LOBBY);
+            profile1.setState(ProfileState.IN_GAME);
+            profile2.setState(ProfileState.IN_GAME);
 
             kit.getRandomArena().thenAccept(arena -> {
                 if (arena == null) {
                     PlayerUtil.sendMessage(uuid1, CC.error("No valid arena was found for this kit!"));
                     PlayerUtil.sendMessage(uuid2, CC.error("No valid arena was found for this kit!"));
+                    profile1.setState(ProfileState.IN_LOBBY);
+                    profile2.setState(ProfileState.IN_LOBBY);
                     QueueService.get().add(queueEntry1, false);
                     QueueService.get().add(queueEntry2, false);
                     profile1.setState(ProfileState.IN_QUEUE);
@@ -116,6 +118,8 @@ public class QueueCheckTask extends NeptuneRunnable {
                     }
                 });
             }).exceptionally(ex -> {
+                profile1.setState(ProfileState.IN_LOBBY);
+                profile2.setState(ProfileState.IN_LOBBY);
                 QueueService.get().add(queueEntry1, false);
                 QueueService.get().add(queueEntry2, false);
                 profile1.setState(ProfileState.IN_QUEUE);

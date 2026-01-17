@@ -1,11 +1,25 @@
 package dev.lrxh.neptune.game.kit;
 
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ThreadLocalRandom;
+
+import org.bukkit.Bukkit;
+import org.bukkit.Material;
+import org.bukkit.entity.Player;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.potion.PotionEffect;
+
 import dev.lrxh.api.arena.IArena;
 import dev.lrxh.api.kit.IKit;
 import dev.lrxh.api.kit.IKitRule;
 import dev.lrxh.neptune.API;
 import dev.lrxh.neptune.game.arena.Arena;
-import dev.lrxh.neptune.game.arena.ArenaService;
 import dev.lrxh.neptune.game.arena.VirtualArena;
 import dev.lrxh.neptune.game.kit.impl.KitRule;
 import dev.lrxh.neptune.game.match.impl.participant.Participant;
@@ -19,15 +33,6 @@ import dev.lrxh.neptune.utils.PotionEffectUtils;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.Setter;
-import org.bukkit.Bukkit;
-import org.bukkit.Material;
-import org.bukkit.entity.Player;
-import org.bukkit.inventory.ItemStack;
-import org.bukkit.potion.PotionEffect;
-
-import java.util.*;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ThreadLocalRandom;
 
 @Getter
 @Setter
@@ -43,10 +48,14 @@ public class Kit implements IKit {
     private double health;
     private List<PotionEffect> potionEffects;
     private double damageMultiplier;
+    private double meleeDamageMultiplier;
+    private double crystalDamageMultiplier;
+    private double explosionDamageMultiplier;
 
     public Kit(String name, String displayName, List<ItemStack> items, HashSet<Arena> arenas, ItemStack icon,
                HashMap<KitRule, Boolean> rules, int slot, double health, int kitEditorSlot,
-               List<PotionEffect> potionEffects, double damageMultiplier) {
+               List<PotionEffect> potionEffects, double damageMultiplier, 
+               double meleeDamageMultiplier, double crystalDamageMultiplier, double explosionDamageMultiplier) {
         this.name = name;
         this.displayName = displayName;
         this.items = items;
@@ -60,6 +69,9 @@ public class Kit implements IKit {
         this.kitEditorSlot = kitEditorSlot;
         this.potionEffects = potionEffects;
         this.damageMultiplier = damageMultiplier;
+        this.meleeDamageMultiplier = meleeDamageMultiplier;
+        this.crystalDamageMultiplier = crystalDamageMultiplier;
+        this.explosionDamageMultiplier = explosionDamageMultiplier;
 
         addToProfiles();
     }
@@ -77,6 +89,9 @@ public class Kit implements IKit {
         this.health = 20;
         this.kitEditorSlot = slot;
         this.damageMultiplier = 1.0;
+        this.meleeDamageMultiplier = 1.0;
+        this.crystalDamageMultiplier = 1.0;
+        this.explosionDamageMultiplier = 1.0;
 
         this.potionEffects = new ArrayList<>();
 
@@ -105,6 +120,9 @@ public class Kit implements IKit {
         this.kitEditorSlot = slot;
         this.potionEffects = new ArrayList<>();
         this.damageMultiplier = 1.0;
+        this.meleeDamageMultiplier = 1.0;
+        this.crystalDamageMultiplier = 1.0;
+        this.explosionDamageMultiplier = 1.0;
 
         addToProfiles();
     }

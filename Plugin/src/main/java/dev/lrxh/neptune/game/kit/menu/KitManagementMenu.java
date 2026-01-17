@@ -27,7 +27,7 @@ public class KitManagementMenu extends Menu {
         buttons.add(new KitSetInvButton(0, kit));
         buttons.add(new KitSetKitEditorSlotButton(8, kit));
 
-        buttons.add(new KitArenaManageButton(31, kit));
+        buttons.add(new KitArenaManageButton(4, kit));
         buttons.add(new KitRenameButton(20, kit));
         buttons.add(new KitDeleteButton(21, kit));
         buttons.add(new DisplayButton(22, kit.getIcon(), " "));
@@ -35,6 +35,10 @@ public class KitManagementMenu extends Menu {
         buttons.add(new KitSetSlotButton(23, kit));
         buttons.add(new KitSetIconButton(24, kit));
         buttons.add(new KitSetDamageMultiplierButton(25, kit));
+        
+        buttons.add(new KitSetMeleeDamageMultiplierButton(30, kit));
+        buttons.add(new KitSetCrystalDamageMultiplierButton(31, kit));
+        buttons.add(new KitSetExplosionDamageMultiplierButton(32, kit));
 
         buttons.add(new ReturnButton(getSize() - 9, new KitsManagementMenu()));
 

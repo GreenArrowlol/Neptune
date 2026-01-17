@@ -127,6 +127,45 @@ public class KitProcedureListener implements Listener {
                     return;
                 }
             }
+            case SET_MELEE_DAMAGE_MULTIPLIER -> {
+                event.setCancelled(true);
+                try {
+                    double multiplier = Double.parseDouble(input);
+                    profile.getKitProcedure().setType(KitProcedureType.NONE);
+                    profile.getKitProcedure().getKit().setMeleeDamageMultiplier(multiplier);
+                    player.sendMessage(CC.success("Set melee damage multiplier"));
+                    new KitManagementMenu(profile.getKitProcedure().getKit()).open(player);
+                } catch (NumberFormatException e) {
+                    player.sendMessage(CC.error("Invalid number."));
+                    return;
+                }
+            }
+            case SET_CRYSTAL_DAMAGE_MULTIPLIER -> {
+                event.setCancelled(true);
+                try {
+                    double multiplier = Double.parseDouble(input);
+                    profile.getKitProcedure().setType(KitProcedureType.NONE);
+                    profile.getKitProcedure().getKit().setCrystalDamageMultiplier(multiplier);
+                    player.sendMessage(CC.success("Set crystal damage multiplier"));
+                    new KitManagementMenu(profile.getKitProcedure().getKit()).open(player);
+                } catch (NumberFormatException e) {
+                    player.sendMessage(CC.error("Invalid number."));
+                    return;
+                }
+            }
+            case SET_EXPLOSION_DAMAGE_MULTIPLIER -> {
+                event.setCancelled(true);
+                try {
+                    double multiplier = Double.parseDouble(input);
+                    profile.getKitProcedure().setType(KitProcedureType.NONE);
+                    profile.getKitProcedure().getKit().setExplosionDamageMultiplier(multiplier);
+                    player.sendMessage(CC.success("Set explosion damage multiplier"));
+                    new KitManagementMenu(profile.getKitProcedure().getKit()).open(player);
+                } catch (NumberFormatException e) {
+                    player.sendMessage(CC.error("Invalid number."));
+                    return;
+                }
+            }
 
         }
         profile.getKitProcedure().setKit(null);

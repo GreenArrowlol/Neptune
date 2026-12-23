@@ -29,10 +29,16 @@ public abstract class PaginatedMenu extends Menu {
     }
 
     public final int getPages(Player player) {
-        int buttonAmount = getAllPagesButtons(player).size();
+        List<Button> buttons = getAllPagesButtons(player);
 
-        if (buttonAmount == 0) {
+        if (buttons.isEmpty()) {
             return 1;
+        }
+
+        // Slots can have gaps, so the last button may sit further than the button count.
+        int buttonAmount = buttons.size();
+        for (Button button : buttons) {
+            buttonAmount = Math.max(buttonAmount, button.getSlot() + 1);
         }
 
         return (int) Math.ceil(buttonAmount / (double) getMaxItemsPerPage());

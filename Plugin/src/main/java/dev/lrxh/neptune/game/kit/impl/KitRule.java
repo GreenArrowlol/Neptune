@@ -1,13 +1,12 @@
 package dev.lrxh.neptune.game.kit.impl;
 
-import org.bukkit.Material;
-
 import dev.lrxh.api.kit.IKitRule;
 import lombok.Getter;
+import org.bukkit.Material;
 
 @Getter
 public enum KitRule implements IKitRule {
-    HIDDEN(Material.REDSTONE_TORCH, "If the kit shouldn't appear in the queue and party events menu (Used mainly for FFA-only kits)", "Hidden", "hidden"),
+    HIDDEN(Material.REDSTONE_TORCH, "If the kit shouldn't appear in the queue and party events menu (Used mainly for FFA-only kits)", "Hidden", "hidden", false),
     BUILD(Material.LAVA_BUCKET, "Allow/Deny Players to place and break blocks placed by them.", "Build", "build"),
     HUNGER(Material.COOKED_BEEF, "Allow/Deny Players losing Hunger", "Hunger", "hunger"),
     SUMO(Material.LEAD, "Allow/Deny Sumo", "Sumo", "sumo"),
@@ -15,31 +14,38 @@ public enum KitRule implements IKitRule {
     DENY_MOVEMENT(Material.WATER_BUCKET, "Allow/Deny Movement on match start", "Deny Movement", "denyMovement"),
     BOXING(Material.DIAMOND_CHESTPLATE, "Allow/Deny Boxing", "Boxing", "boxing"),
     ALLOW_ARENA_BREAK(Material.WOODEN_AXE, "Allow Players to break blocks from the arena (They need to be whitelisted)", "Arena Break", "arenaBreak"),
-    BREAK_ALL_BLOCKS(Material.DIAMOND_PICKAXE, "Allow Players to break ANY block in the arena without whitelisting", "Break All Blocks", "breakAllBlocks"),
     DAMAGE(Material.DIAMOND_SWORD, "Allow/Deny Players to take Damage", "Damage", "damage"),
-    BEST_OF_THREE(Material.GOLDEN_AXE, "If enabled Players would need to win 3 times", "Best of 3", "bestOfThree"),
     SATURATION_HEAL(Material.GOLDEN_APPLE, "If Players should regen from saturation", "Natural Regeneration", "saturationHeal"),
     SHOW_HP(Material.APPLE, "If players should see their enemies health under their name", "Show Health", "showHP"),
-    ALLOW_KIT_EDITOR(Material.WOODEN_AXE, "If players should be able to modify this kit in kiteditor.", "Allow Kit Editor", "allowKitEditor"),
-    ALLOW_PARTY(Material.PARROT_SPAWN_EGG, "If players should be able to play this kit in party events.", "Allow Party Events", "allowParty"),
+    ALLOW_KIT_EDITOR(Material.WOODEN_AXE, "If players should be able to modify this kit in kiteditor.", "Allow Kit Editor", "allowKitEditor", false),
+    ALLOW_PARTY(Material.PARROT_SPAWN_EGG, "If players should be able to play this kit in party events.", "Allow Party Events", "allowParty", false),
     BED_WARS(Material.RED_BED, "Allow/Deny Bedwars", "Bedwars", "bedwars"),
+    BRIDGES(Material.END_PORTAL_FRAME, "Score by jumping into the enemy end portal, dying only respawns you.", "Bridges", "bridges", false),
     PARKOUR(Material.ENDER_PEARL, "Allow/Deny Parkour", "Parkour", "parkour"),
-    RESET_ARENA_AFTER_ROUND(Material.BARRIER, "If the arena should be reset after the round", "Reset Arena After Round", "resetArenaAfterMatch"),
+    RESET_ARENA_AFTER_ROUND(Material.BARRIER, "If the arena should be reset after the round", "Reset Arena After Round", "resetArenaAfterMatch", false),
     DROPPER(Material.DROPPER, "Allow/Deny Dropper", "Dropper", "dropper"),
     ENDERPEARL_COOLDOWN(Material.ENDER_PEARL, "Enderpearls have a 15s delay when being used.", "Enderpearl cooldown", "enderpearlCooldown"),
     SATURATION(Material.ENCHANTED_GOLDEN_APPLE, "Allow/Deny Saturation from eating", "Saturation", "saturation"),
     AUTO_IGNITE(Material.TNT, "Whether to automatically ignite TNT / creepers", "Auto Ignite", "autoIgnite"),
-    ALLOW_SPAWN_EGGS(Material.CREEPER_SPAWN_EGG, "Allow/Deny Players to use Mob Spawn Eggs", "Allow Spawn Eggs", "allowSpawnEggs");
+    BREAK_ALL_BLOCKS(Material.DIAMOND_PICKAXE, "Allow/Deny Players to break all blocks in the arena.", "Break All Blocks", "breakAllBlocks"),
+    ALLOW_SPAWN_EGGS(Material.CREEPER_SPAWN_EGG, "Allow/Deny Players to use spawn eggs.", "Allow Spawn Eggs", "allowSpawnEggs"),
+    AUTO_POTIONS(Material.SPLASH_POTION, "Apply potion effects when the match begins instead of during the countdown.", "Auto Potions", "autoPotions");
     private final String description;
     private final String name;
     private final Material icon;
     private final String saveName;
+    private final boolean customKit;
 
 
     KitRule(Material icon, String description, String name, String saveName) {
+        this(icon, description, name, saveName, true);
+    }
+
+    KitRule(Material icon, String description, String name, String saveName, boolean customKit) {
         this.description = description;
         this.name = name;
         this.saveName = saveName;
         this.icon = icon;
+        this.customKit = customKit;
     }
 }

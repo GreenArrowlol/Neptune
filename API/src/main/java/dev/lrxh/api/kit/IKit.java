@@ -26,17 +26,25 @@ public interface IKit {
 
     int getKitEditorSlot();
 
+    int getLeaderboardSlot();
+
     double getHealth();
 
     List<PotionEffect> getPotionEffects();
 
     double getDamageMultiplier();
 
-    double getMeleeDamageMultiplier();
+    default double getMeleeDamageMultiplier() {
+        return 1.0;
+    }
 
-    double getCrystalDamageMultiplier();
+    default double getCrystalDamageMultiplier() {
+        return 1.0;
+    }
 
-    double getExplosionDamageMultiplier();
+    default double getExplosionDamageMultiplier() {
+        return 1.0;
+    }
 
     HashMap<IKitRule, Boolean> getRule();
 

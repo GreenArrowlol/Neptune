@@ -1,8 +1,6 @@
 package dev.lrxh.neptune.game.arena.procedure;
 
 public enum ArenaProcedureType {
-    RENAME,
-    CREATE,
     NONE,
     SET_SPAWN_RED,
     SET_SPAWN_BLUE,

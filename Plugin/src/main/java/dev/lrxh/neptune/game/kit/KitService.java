@@ -8,15 +8,8 @@ import dev.lrxh.neptune.game.arena.Arena;
 import dev.lrxh.neptune.game.arena.ArenaService;
 import dev.lrxh.neptune.game.kit.impl.KitRule;
 import dev.lrxh.neptune.providers.manager.IService;
-import dev.lrxh.neptune.providers.manager.Value;
 import dev.lrxh.neptune.utils.ConfigFile;
-import dev.lrxh.neptune.utils.ItemUtils;
-import dev.lrxh.neptune.utils.PotionEffectUtils;
-import dev.lrxh.neptune.utils.ServerUtils;
 import lombok.Getter;
-import org.bukkit.configuration.file.FileConfiguration;
-import org.bukkit.inventory.ItemStack;
-import org.bukkit.potion.PotionEffect;
 
 import java.util.*;
 
@@ -33,49 +26,7 @@ public class KitService extends IService implements IKitService {
 
     @Override
     public void load() {
-        FileConfiguration config = ConfigService.get().getKitsConfig().getConfiguration();
-        if (config.contains("kits")) {
-            for (String kitName : getKeys("kits")) {
-                String path = "kits." + kitName + ".";
-                String displayName = config.getString(path + "displayName", kitName);
-                ItemStack icon = ItemUtils.deserializeItem(config.getString(path + "icon", ""));
-
-                List<ItemStack> items = ItemUtils.deserialize(config.getString(path + "items", ""));
-                int slot = config.getInt(path + "slot", kits.size() + 1);
-                int kitEditorSlot = config.getInt(path + "kitEditor-slot", slot);
-                double health = config.getDouble(path + "health", 20);
-                double damageMultiplier = config.getDouble(path + "damage-multiplier", 1.0);
-                double meleeDamageMultiplier = config.getDouble(path + "melee-damage-multiplier", 1.0);
-                double crystalDamageMultiplier = config.getDouble(path + "crystal-damage-multiplier", 1.0);
-                double explosionDamageMultiplier = config.getDouble(path + "explosion-damage-multiplier", 1.0);
-
-                HashSet<Arena> arenas = new HashSet<>();
-                if (!config.getStringList(path + "arenas").isEmpty()) {
-                    for (String arenaName : config.getStringList(path + "arenas")) {
-                        Arena arena = ArenaService.get().getArenaByName(arenaName);
-                        if (arena == null) {
-                            ServerUtils.error("KitService: Arena " + arenaName + " not found for kit " + kitName);
-                            continue;
-                        }
-                        arenas.add(arena);
-                    }
-                }
-
-                HashMap<KitRule, Boolean> rules = new HashMap<>();
-                for (KitRule kitRule : KitRule.values()) {
-                    rules.put(kitRule, config.getBoolean(path + kitRule.getSaveName(), false));
-                }
-
-                List<PotionEffect> potionEffects = new ArrayList<>();
-                if (!config.getStringList(path + "potionEffects").isEmpty()) {
-                    for (String potion : config.getStringList(path + "potionEffects")) {
-                        potionEffects.add(PotionEffectUtils.deserialize(potion));
-                    }
-                }
-
-                kits.add(new Kit(kitName, displayName, items, arenas, icon, rules, slot, health, kitEditorSlot, potionEffects, damageMultiplier, meleeDamageMultiplier, crystalDamageMultiplier, explosionDamageMultiplier));
-            }
-        }
+        loadAll("kits", kits, Kit::read);
     }
 
     public boolean add(Kit kit) {
@@ -92,30 +43,7 @@ public class KitService extends IService implements IKitService {
 
     @Override
     public void save() {
-        getConfigFile().getConfiguration().getKeys(false).forEach(key -> getConfigFile().getConfiguration().set(key, null));
-        kits.forEach(kit -> {
-            String path = "kits." + kit.getName().replaceAll("\\s+", "") + ".";
-            List<Value> values = new ArrayList<>();
-
-            values.add(new Value("displayName", kit.getDisplayName()));
-            values.add(new Value("items", ItemUtils.serialize(kit.getItems())));
-            values.add(new Value("arenas", kit.getArenasAsString()));
-            values.add(new Value("potionEffects", kit.getPotionsAsString()));
-            values.add(new Value("icon", ItemUtils.serialize(kit.getIcon())));
-            values.add(new Value("slot", kit.getSlot()));
-            values.add(new Value("health", kit.getHealth()));
-            values.add(new Value("kitEditor-slot", kit.getKitEditorSlot()));
-            values.add(new Value("damage-multiplier", kit.getDamageMultiplier()));
-            values.add(new Value("melee-damage-multiplier", kit.getMeleeDamageMultiplier()));
-            values.add(new Value("crystal-damage-multiplier", kit.getCrystalDamageMultiplier()));
-            values.add(new Value("explosion-damage-multiplier", kit.getExplosionDamageMultiplier()));
-
-            for (Map.Entry<KitRule, Boolean> kitRuleEntry : kit.getRules().entrySet()) {
-                values.add(new Value(kitRuleEntry.getKey().getSaveName(), kit.is(kitRuleEntry.getKey())));
-            }
-
-            save(values, path);
-        });
+        saveAll("kits", kits, k -> k.getName().replaceAll("\\s+", ""));
     }
 
 
@@ -167,7 +95,7 @@ public class KitService extends IService implements IKitService {
     }
 
     public Kit copyFrom(IKit kit) {
-        return new Kit(
+        Kit copy = new Kit(
                 kit.getName(),
                 kit.getDisplayName(),
                 kit.getItems(),
@@ -178,11 +106,13 @@ public class KitService extends IService implements IKitService {
                 kit.getSlot(),
                 kit.getHealth(),
                 kit.getKitEditorSlot(),
+                kit.getLeaderboardSlot(),
                 kit.getPotionEffects(),
-                kit.getDamageMultiplier(),
-                kit.getMeleeDamageMultiplier(),
-                kit.getCrystalDamageMultiplier(),
-                kit.getExplosionDamageMultiplier()
+                kit.getDamageMultiplier()
         );
+        copy.setMeleeDamageMultiplier(kit.getMeleeDamageMultiplier());
+        copy.setCrystalDamageMultiplier(kit.getCrystalDamageMultiplier());
+        copy.setExplosionDamageMultiplier(kit.getExplosionDamageMultiplier());
+        return copy;
     }
 }

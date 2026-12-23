@@ -19,14 +19,17 @@ public class ArenaDeleteButton extends Button {
     }
 
     @Override
+    public ItemStack getItemStack(Player player) {
+        return new ItemBuilder(Material.RED_DYE)
+                .name("&cDelete arena")
+                .lore("&7Click to permanently remove this arena")
+                .build();
+    }
+
+    @Override
     public void onClick(ClickType type, Player player) {
         arena.delete(true);
         new ArenasManagementMenu().open(player);
         player.sendMessage(CC.success("Deleted arena"));
-    }
-
-    @Override
-    public ItemStack getItemStack(Player player) {
-        return new ItemBuilder(Material.RED_DYE).name("&cDelete arena").build();
     }
 }

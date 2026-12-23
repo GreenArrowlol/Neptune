@@ -1,31 +1,41 @@
 package dev.lrxh.neptune;
 
+import com.github.retrooper.packetevents.PacketEvents;
+import com.github.retrooper.packetevents.event.PacketListenerPriority;
 import com.jonahseguin.drink.CommandService;
 import com.jonahseguin.drink.Drink;
 import com.jonahseguin.drink.annotation.Text;
 import com.jonahseguin.drink.provider.spigot.UUIDProvider;
 import dev.lrxh.api.NeptuneAPI;
 import dev.lrxh.api.NeptuneAPIImpl;
-import dev.lrxh.blockChanger.BlockChanger;
 import dev.lrxh.neptune.cache.Cache;
 import dev.lrxh.neptune.commands.FollowCommand;
 import dev.lrxh.neptune.commands.LeaveCommand;
+import dev.lrxh.neptune.configs.ConfigBackup;
 import dev.lrxh.neptune.configs.ConfigService;
 import dev.lrxh.neptune.configs.impl.ScoreboardLocale;
 import dev.lrxh.neptune.configs.impl.SettingsLocale;
 import dev.lrxh.neptune.feature.cosmetics.CosmeticService;
 import dev.lrxh.neptune.feature.cosmetics.command.CosmeticsCommand;
+import dev.lrxh.neptune.feature.customkit.command.CustomKitCommand;
+import dev.lrxh.neptune.feature.customkit.listener.CustomKitListener;
 import dev.lrxh.neptune.feature.divisions.DivisionService;
+import dev.lrxh.neptune.feature.divisions.command.DivisionsCommand;
+import dev.lrxh.neptune.feature.event.command.EventCommand;
+import dev.lrxh.neptune.feature.event.listener.EventListener;
+import dev.lrxh.neptune.feature.event.task.EventScheduleTask;
 import dev.lrxh.neptune.feature.hotbar.HotbarService;
 import dev.lrxh.neptune.feature.hotbar.listener.ItemListener;
-import dev.lrxh.neptune.feature.itembrowser.ItemBrowserListener;
 import dev.lrxh.neptune.feature.itembrowser.ItemBrowserService;
 import dev.lrxh.neptune.feature.leaderboard.LeaderboardService;
 import dev.lrxh.neptune.feature.leaderboard.command.LeaderboardCommand;
 import dev.lrxh.neptune.feature.leaderboard.task.LeaderboardTask;
+import dev.lrxh.neptune.feature.party.command.PartyChatCommand;
+import dev.lrxh.neptune.feature.party.PartyChatListener;
 import dev.lrxh.neptune.feature.party.command.PartyCommand;
 import dev.lrxh.neptune.feature.queue.command.QueueCommand;
 import dev.lrxh.neptune.feature.queue.command.QueueMenuCommand;
+import dev.lrxh.neptune.feature.queue.command.TeamQueueCommand;
 import dev.lrxh.neptune.feature.queue.command.QuickQueueCommand;
 import dev.lrxh.neptune.feature.queue.tasks.QueueCheckTask;
 import dev.lrxh.neptune.feature.queue.tasks.QueueMessageTask;
@@ -34,15 +44,17 @@ import dev.lrxh.neptune.feature.settings.command.SettingProvider;
 import dev.lrxh.neptune.feature.settings.command.SettingsCommand;
 import dev.lrxh.neptune.game.arena.Arena;
 import dev.lrxh.neptune.game.arena.ArenaService;
+import com.fastasyncworldedit.core.configuration.Settings;
 import dev.lrxh.neptune.game.arena.command.ArenaProvider;
-import dev.lrxh.neptune.game.arena.procedure.ArenaProcedureListener;
+import dev.lrxh.neptune.game.arena.listener.ArenaEditorChatListener;
 import dev.lrxh.neptune.game.duel.command.DuelCommand;
 import dev.lrxh.neptune.game.kit.Kit;
 import dev.lrxh.neptune.game.kit.KitService;
 import dev.lrxh.neptune.game.kit.command.KitEditorCommand;
 import dev.lrxh.neptune.game.kit.command.KitProvider;
 import dev.lrxh.neptune.game.kit.command.StatsCommand;
-import dev.lrxh.neptune.game.kit.procedure.KitProcedureListener;
+import dev.lrxh.neptune.game.kit.listener.KitEditorChatListener;
+import dev.lrxh.neptune.game.kit.listener.KitEditorListener;
 import dev.lrxh.neptune.game.match.MatchService;
 import dev.lrxh.neptune.game.match.commands.MatchHistoryCommand;
 import dev.lrxh.neptune.game.match.commands.SpectateCommand;
@@ -60,12 +72,14 @@ import dev.lrxh.neptune.utils.GithubUtils;
 import dev.lrxh.neptune.utils.ServerUtils;
 import dev.lrxh.neptune.utils.menu.MenuListener;
 import dev.lrxh.neptune.utils.menu.MenuRunnable;
+import dev.lrxh.neptune.utils.sign.SignInputListener;
 import dev.lrxh.neptune.utils.tasks.TaskScheduler;
 import fr.mrmicky.fastboard.FastManager;
 import lombok.Getter;
 import lombok.Setter;
+import org.bukkit.Bukkit;
 import org.bukkit.Difficulty;
-import org.bukkit.GameRule;
+import org.bukkit.GameRules;
 import org.bukkit.World;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.plugin.ServicePriority;
@@ -83,15 +97,23 @@ public final class Neptune extends JavaPlugin {
     private boolean placeholder = false;
     @Setter
     private boolean allowMatches;
+    private boolean duplicatesEnabled;
+
+    private boolean errored;
 
     public static Neptune get() {
         return instance;
+    }
+
+    public void setErrored() {
+        errored = true;
     }
 
     @Override
     public void onEnable() {
         instance = this;
         allowMatches = false;
+        ConfigBackup.backupBeforeVersionChange(this);
         loadManager();
         initAPI();
         allowMatches = true;
@@ -101,7 +123,8 @@ public final class Neptune extends JavaPlugin {
         getServer().getServicesManager().register(
                 NeptuneAPI.class,
                 new NeptuneAPIImpl(ProfileService.get(), MatchService.get(), KitService.get(), ScoreboardService.get(),
-                        ArenaService.get(), DivisionService.get(), CosmeticService.get(), ItemBrowserService.get()),
+                        ArenaService.get(), DivisionService.get(), CosmeticService.get(), ItemBrowserService.get(),
+                        LeaderboardService.get()),
                 this,
                 ServicePriority.Normal);
         ServerUtils.info("Neptune API Initialized");
@@ -118,17 +141,23 @@ public final class Neptune extends JavaPlugin {
         if (!isEnabled())
             return;
 
-        BlockChanger.initialize(this);
+        // set before loading: arenas only take the snapshot used for resets when duplicates are enabled
+        duplicatesEnabled = Bukkit.getPluginManager().getPlugin("FastAsyncWorldEdit") != null;
+        if (duplicatesEnabled) Settings.settings().CLIPBOARD.USE_DISK = false;
         ArenaService.get().load();
+        if (duplicatesEnabled) {
+            ArenaService.get().setupDuplicatesWorld();
+            ArenaService.get().loadDuplicates();
+        } else {
+            ServerUtils.error("FastAsyncWorldEdit is not installed - arena duplicates are disabled.");
+        }
         KitService.get().load();
         this.cache = new Cache();
         HotbarService.get().load();
-
         CosmeticService.get().load();
-
         DivisionService.get().load();
-
         LeaderboardService.get().load();
+        ItemBrowserService.get().preloadSections();
 
         registerListeners();
         loadCommandManager();
@@ -151,10 +180,16 @@ public final class Neptune extends JavaPlugin {
                         new GlobalListener(),
                         new ItemListener(),
                         new MenuListener(),
-                        new ArenaProcedureListener(),
-                        new KitProcedureListener(),
-                        new ItemBrowserListener())
+                        new ArenaEditorChatListener(),
+                        new KitEditorChatListener(),
+                        new KitEditorListener(),
+                        new CustomKitListener(),
+                        new PartyChatListener())
                 .forEach(listener -> getServer().getPluginManager().registerEvents(listener, this));
+
+        getServer().getPluginManager().registerEvents(new EventListener(), this);
+
+        PacketEvents.getAPI().getEventManager().registerListener(new SignInputListener(), PacketListenerPriority.NORMAL);
     }
 
     private void loadExtensions() {
@@ -172,10 +207,10 @@ public final class Neptune extends JavaPlugin {
 
     private void loadWorlds() {
         for (World world : getServer().getWorlds()) {
-            world.setGameRule(GameRule.ANNOUNCE_ADVANCEMENTS, false);
-            world.setGameRule(GameRule.DO_WEATHER_CYCLE, false);
-            world.setGameRule(GameRule.DO_DAYLIGHT_CYCLE, false);
-            world.setGameRule(GameRule.DO_IMMEDIATE_RESPAWN, true);
+            world.setGameRule(GameRules.SHOW_ADVANCEMENT_MESSAGES, false);
+            world.setGameRule(GameRules.ADVANCE_WEATHER, false);
+            world.setGameRule(GameRules.ADVANCE_TIME, false);
+            world.setGameRule(GameRules.IMMEDIATE_RESPAWN, true);
             world.setDifficulty(Difficulty.HARD);
         }
     }
@@ -186,6 +221,7 @@ public final class Neptune extends JavaPlugin {
         new LeaderboardTask().start(SettingsLocale.LEADERBOARD_UPDATE_TIME.getInt());
         new ArenaBoundaryCheckTask().start(20L);
         new MenuRunnable().start(20L);
+        if (SettingsLocale.EVENT_AUTO_SCHEDULE_ENABLED.getBoolean()) new EventScheduleTask().start(20L);
     }
 
     private void loadCommandManager() {
@@ -199,8 +235,10 @@ public final class Neptune extends JavaPlugin {
         drink.register(new KitEditorCommand(), "kiteditor").setDefaultCommandIsHelp(true);
         drink.register(new StatsCommand(), "stats").setDefaultCommandIsHelp(true);
         drink.register(new PartyCommand(), "party", "p");
+        drink.register(new PartyChatCommand(), "pc", "partychat");
         drink.register(new FollowCommand(), "follow");
         drink.register(new QueueCommand(), "queue").registerSub(new QueueMenuCommand());
+        drink.register(new TeamQueueCommand(), "teamqueue");
         drink.register(new DuelCommand(), "duel", "1v1").setDefaultCommandIsHelp(true);
         drink.register(new LeaveCommand(), "leave", "forfeit", "spawn", "l", "ff");
         drink.register(new LeaderboardCommand(), "leaderboard", "lbs", "lb", "leaderboard")
@@ -209,15 +247,20 @@ public final class Neptune extends JavaPlugin {
         drink.register(new SpectateCommand(), "spec", "spectate");
         drink.register(new MainCommand(), "neptune");
         drink.register(new CosmeticsCommand(), "cosmetics");
+        drink.register(new DivisionsCommand(), "divisions", "division");
         drink.register(new MatchHistoryCommand(), "matchhistory").setDefaultCommandIsHelp(true);
         drink.register(new QuickQueueCommand(), "quickqueue");
+        drink.register(new CustomKitCommand(), "customkits", "ck");
+        drink.register(new EventCommand(), "event");
         drink.registerCommands();
     }
 
     @Override
     public void onDisable() {
-        stopService(KitService.get(), KitService::save);
-        stopService(ArenaService.get(), ArenaService::save);
+        if (!errored) {
+            stopService(KitService.get(), KitService::save);
+            stopService(ArenaService.get(), ArenaService::save);
+        }
         stopService(MatchService.get(), MatchService::stopAllGames);
         stopService(TaskScheduler.get(), TaskScheduler::stopAllTasks);
         stopService(ProfileService.get(), ProfileService::saveAll);

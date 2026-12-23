@@ -1,5 +1,6 @@
 package dev.lrxh.neptune.game.kit.menu.button;
 
+import dev.lrxh.neptune.configs.impl.MenusLocale;
 import dev.lrxh.neptune.game.kit.Kit;
 import dev.lrxh.neptune.game.kit.KitService;
 import dev.lrxh.neptune.game.kit.impl.KitRule;
@@ -20,6 +21,13 @@ public class KitRuleButton extends Button {
         this.kit = kit;
     }
 
+    public static ItemStack buildRuleItem(KitRule rule, boolean enabled) {
+        return new ItemBuilder(MenusLocale.valueOf("KIT_RULE_" + rule.name() + "_MATERIAL").getString())
+                .name(MenusLocale.valueOf("KIT_RULE_" + rule.name() + (enabled ? "_ENABLED_NAME" : "_DISABLED_NAME")).getString())
+                .lore(MenusLocale.valueOf("KIT_RULE_" + rule.name() + "_LORE").getStringList())
+                .build();
+    }
+
     @Override
     public void onClick(ClickType type, Player player) {
         kit.toggle(kitRule);
@@ -29,7 +37,6 @@ public class KitRuleButton extends Button {
 
     @Override
     public ItemStack getItemStack(Player player) {
-        return kit.is(kitRule) ? new ItemBuilder(kitRule.getIcon()).name("&a" + kitRule.getName()).lore("&7" + kitRule.getDescription()).build()
-                : new ItemBuilder(kitRule.getIcon()).name("&c" + kitRule.getName()).lore("&7" + kitRule.getDescription()).build();
+        return buildRuleItem(kitRule, kit.is(kitRule));
     }
 }

@@ -21,6 +21,14 @@ public class ArenaSetupButton extends Button {
     }
 
     @Override
+    public ItemStack getItemStack(Player player) {
+        return new ItemBuilder(Material.YELLOW_STAINED_GLASS_PANE)
+                .name("&eSetup arena")
+                .lore("&7Click to begin setting up the arena's spawns, edges, and boundaries")
+                .build();
+    }
+
+    @Override
     public void onClick(ClickType type, Player player) {
         Profile profile = API.getProfile(player);
         profile.getArenaProcedure().setType(ArenaProcedureType.SET_SPAWN_RED);
@@ -28,10 +36,5 @@ public class ArenaSetupButton extends Button {
         player.closeInventory();
         if (arena.getRedSpawn() != null) player.teleport(arena.getRedSpawn());
         player.sendMessage(CC.info("Go to the spawn of the &cred&7 player and type &aDone"));
-    }
-
-    @Override
-    public ItemStack getItemStack(Player player) {
-        return new ItemBuilder(Material.YELLOW_STAINED_GLASS_PANE).name("&eSetup arena").build();
     }
 }

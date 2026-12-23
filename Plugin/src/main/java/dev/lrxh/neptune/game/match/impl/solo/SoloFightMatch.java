@@ -1,15 +1,18 @@
 package dev.lrxh.neptune.game.match.impl.solo;
 
+import dev.lrxh.api.arena.IArena;
 import dev.lrxh.api.events.SoloMatchBedDestroyEvent;
 import dev.lrxh.api.match.ISoloFightMatch;
 import dev.lrxh.api.match.participant.IParticipant;
 import dev.lrxh.neptune.API;
 import dev.lrxh.neptune.configs.impl.MessagesLocale;
 import dev.lrxh.neptune.configs.impl.SettingsLocale;
+import dev.lrxh.neptune.configs.impl.SoundsLocale;
+import dev.lrxh.neptune.feature.event.EventService;
+import dev.lrxh.neptune.feature.event.EventState;
 import dev.lrxh.neptune.feature.hotbar.HotbarService;
 import dev.lrxh.neptune.feature.leaderboard.LeaderboardService;
 import dev.lrxh.neptune.feature.leaderboard.impl.LeaderboardPlayerEntry;
-import dev.lrxh.neptune.game.arena.VirtualArena;
 import dev.lrxh.neptune.game.kit.Kit;
 import dev.lrxh.neptune.game.kit.impl.KitRule;
 import dev.lrxh.neptune.game.match.Match;
@@ -22,23 +25,22 @@ import dev.lrxh.neptune.game.match.tasks.MatchRespawnRunnable;
 import dev.lrxh.neptune.game.match.tasks.MatchSecondRoundRunnable;
 import dev.lrxh.neptune.profile.data.GameData;
 import dev.lrxh.neptune.profile.data.MatchHistory;
-import dev.lrxh.neptune.profile.data.ProfileState;
 import dev.lrxh.neptune.profile.impl.Profile;
-import dev.lrxh.neptune.providers.clickable.ClickableComponent;
-import dev.lrxh.neptune.providers.clickable.Replacement;
 import dev.lrxh.neptune.utils.CC;
 import dev.lrxh.neptune.utils.DateUtils;
 import dev.lrxh.neptune.utils.PlayerUtil;
 import lombok.Getter;
 import lombok.Setter;
 import net.kyori.adventure.text.TextComponent;
+import net.kyori.adventure.text.event.ClickEvent;
+import net.kyori.adventure.text.minimessage.tag.Tag;
+import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
+import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
 import org.bukkit.Bukkit;
-import org.bukkit.Sound;
 
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
-import java.util.ArrayList;
 import java.util.List;
 
 @Getter
@@ -48,9 +50,9 @@ public class SoloFightMatch extends Match implements ISoloFightMatch {
     private final Participant participantA;
     private final Participant participantB;
 
-    public SoloFightMatch(VirtualArena arena, Kit kit, boolean duel, List<Participant> participants, Participant participantA,
+    public SoloFightMatch(IArena arena, Kit kit, boolean duel, List<Participant> participants, Participant participantA,
                           Participant participantB, int rounds) {
-        super(MatchState.STARTING, arena, kit, participants, rounds, duel, false);
+        super(MatchState.STARTING, arena, kit, participants, rounds, 1, duel, false);
         this.participantA = participantA;
         this.participantB = participantB;
     }
@@ -99,7 +101,13 @@ public class SoloFightMatch extends Match implements ISoloFightMatch {
                 Bukkit.dispatchCommand(Bukkit.getConsoleSender(), command);
             }
 
-            forEachPlayer(player -> HotbarService.get().giveItems(player));
+            forEachPlayer(player -> {
+                var activeEvent = EventService.get().getActiveEvent();
+                if (activeEvent == null || activeEvent.getState() != EventState.ACTIVE
+                        || !activeEvent.getParticipants().contains(player.getUniqueId())) {
+                    HotbarService.get().giveItems(player);
+                }
+            });
         }
 
         removePlaying();
@@ -134,21 +142,21 @@ public class SoloFightMatch extends Match implements ISoloFightMatch {
         int initialWinnerElo = winnerData.get(getKit()).getElo();
         int initialLoserElo = loserData.get(getKit()).getElo();
 
-        boolean rankedUp = winnerData.run(getKit(), true);
-        loserData.run(getKit(), false);
+        boolean rankedUp = winnerData.run(getKit(), true, initialLoserElo);
+        loserData.run(getKit(), false, initialWinnerElo);
 
         winner.setEloChange(winnerData.get(getKit()).getElo() - initialWinnerElo);
         loser.setEloChange(loserData.get(getKit()).getElo() - initialLoserElo);
 
         if (rankedUp) {
-            String divisionName = winnerData.get(getKit()).getDivision().getDisplayName();
+            String divisionName = winnerData.get(getKit()).getDivision() != null ? winnerData.get(getKit()).getDivision().getDisplayName() : "None";
 
             winner.sendTitle(
                     CC.color(MessagesLocale.RANKUP_TITLE_HEADER.getString().replace("<division>", divisionName)),
                     CC.color(MessagesLocale.RANKUP_TITLE_FOOTER.getString().replace("<division>", divisionName)),
                     40);
 
-            winner.sendMessage(MessagesLocale.RANKUP_MESSAGE, new Replacement("<division>", divisionName));
+            winner.sendMessage(MessagesLocale.RANKUP_MESSAGE, Placeholder.parsed("division", divisionName));
         }
 
         forEachParticipantForce(participant -> LeaderboardService.get().addChange(
@@ -173,28 +181,34 @@ public class SoloFightMatch extends Match implements ISoloFightMatch {
         Participant winner = getWinner();
         Participant loser = getLoser();
 
-        List<Replacement> replacements = new ArrayList<>(List.of(
-                new Replacement("<loser>", loser.getNameUnColored()),
-                new Replacement("<kit>", getKit().getDisplayName()),
-                new Replacement("<winner_points>", String.valueOf(winner.getPoints())),
-                new Replacement("<loser_points>", String.valueOf(loser.getPoints())),
-                new Replacement("<winner>", winner.getNameUnColored())));
+        TagResolver resolver = TagResolver.resolver(
+                Placeholder.parsed("kit", getKit().getDisplayName()),
+                Placeholder.unparsed("loser", loser.getNameUnColored()),
+                Placeholder.unparsed("winner-points", String.valueOf(winner.getPoints())),
+                Placeholder.unparsed("loser-points", String.valueOf(loser.getPoints())),
+                Placeholder.unparsed("winner", winner.getNameUnColored())
+        );
 
         if (!isDuel()) {
-            replacements.add(new Replacement("<winner-elo>", String.valueOf(winner.getEloChange())));
-            replacements.add(new Replacement("<loser-elo>", String.valueOf(loser.getEloChange())));
-            broadcast(MessagesLocale.MATCH_END_DETAILS_SOLO, replacements.toArray(new Replacement[0]));
+            resolver = TagResolver.resolver(resolver,
+                    Placeholder.unparsed("winner-elo", String.valueOf(winner.getEloChange())),
+                    Placeholder.unparsed("loser-elo", String.valueOf(loser.getEloChange())
+                    ));
+            broadcast(MessagesLocale.MATCH_END_DETAILS_SOLO, resolver);
         } else {
-            broadcast(MessagesLocale.MATCH_END_DETAILS_DUEL, replacements.toArray(new Replacement[0]));
+            broadcast(MessagesLocale.MATCH_END_DETAILS_DUEL, resolver);
         }
 
         forEachParticipant(participant -> {
-            if (MessagesLocale.MATCH_PLAY_AGAIN_ENABLED.getBoolean()) {
-                TextComponent playMessage = new ClickableComponent(MessagesLocale.MATCH_PLAY_AGAIN.getString(),
-                        "/queue " + getKit().getName(),
-                        MessagesLocale.MATCH_PLAY_AGAIN_HOVER.getString()).build();
-
-                PlayerUtil.sendMessage(participant.getPlayerUUID(), playMessage);
+            var activeEvent = EventService.get().getActiveEvent();
+            boolean inEvent = activeEvent != null && activeEvent.getState() == EventState.ACTIVE
+                    && activeEvent.getParticipants().contains(participant.getPlayerUUID());
+            if (!inEvent && MessagesLocale.MATCH_PLAY_AGAIN_ENABLED.getBoolean()) {
+                PlayerUtil.sendMessage(participant.getPlayerUUID(), MessagesLocale.MATCH_PLAY_AGAIN.getString(), TagResolver.resolver(
+                        Placeholder.parsed("kit", getKit().getDisplayName()),
+                        Placeholder.unparsed("kit-name", getKit().getName()),
+                        TagResolver.resolver("play-again", Tag.styling(ClickEvent.runCommand("/queue " + getKit().getName())))
+                ));
             }
         });
     }
@@ -202,7 +216,7 @@ public class SoloFightMatch extends Match implements ISoloFightMatch {
     @Override
     public void breakBed(Participant participant, Participant breaker) {
         participant.setBedBroken(true);
-        playSound(Sound.ENTITY_ENDER_DRAGON_GROWL);
+        playSound(SoundsLocale.getSound(SoundsLocale.BED_BROKEN));
         SoloMatchBedDestroyEvent event = new SoloMatchBedDestroyEvent(this, participant, breaker);
         Bukkit.getPluginManager().callEvent(event);
     }
@@ -216,11 +230,23 @@ public class SoloFightMatch extends Match implements ISoloFightMatch {
     public void onDeath(Participant participant) {
         if (isEnded())
             return;
+        if (getKit().is(KitRule.BRIDGES)) {
+            if (participant.isDead()) return;
+            incrementDeaths(participant);
+            participant.setDead(true);
+            sendDeathMessage(participant);
+            if (participant.getLastAttacker() != null) {
+                participant.getLastAttacker().playSound(SoundsLocale.getSound(SoundsLocale.PLAYER_KILL));
+            }
+            new MatchRespawnRunnable(this, participant, SettingsLocale.BRIDGES_RESPAWN_SECONDS.getInt()).start(0L, 20L);
+            return;
+        }
+        incrementDeaths(participant);
         hideParticipant(participant);
 
         participant.setDead(true);
 
-        playSound(Sound.ENTITY_PLAYER_ATTACK_STRONG);
+        playSound(SoundsLocale.getSound(SoundsLocale.MATCH_PARTICIPANT_DIED));
 
         Participant participantKiller = participantA.getNameColored().equals(participant.getNameColored())
                 ? participantB
@@ -249,7 +275,7 @@ public class SoloFightMatch extends Match implements ISoloFightMatch {
         }
 
         if (participant.getLastAttacker() != null) {
-            participant.getLastAttacker().playSound(Sound.UI_BUTTON_CLICK);
+            participant.getLastAttacker().playSound(SoundsLocale.getSound(SoundsLocale.PLAYER_KILL));
         }
 
         this.setEnded(true);
@@ -278,12 +304,7 @@ public class SoloFightMatch extends Match implements ISoloFightMatch {
         if (quit) {
             participant.setDisconnected(true);
         } else {
-            participant.setLeft(true);
-            PlayerUtil.reset(participant.getPlayer());
-            PlayerUtil.teleportToSpawn(participant.getPlayerUUID());
-            Profile profile = API.getProfile(participant.getPlayerUUID());
-            profile.setState(profile.getGameData().getParty() == null ? ProfileState.IN_LOBBY : ProfileState.IN_PARTY);
-            profile.setMatch(null);
+            handleLeaveToLobby(participant);
         }
 
         end(participant);
@@ -293,7 +314,7 @@ public class SoloFightMatch extends Match implements ISoloFightMatch {
     public void startMatch() {
         setState(MatchState.IN_ROUND);
         showPlayerForSpectators();
-        playSound(Sound.ENTITY_FIREWORK_ROCKET_BLAST);
+        playSound(SoundsLocale.getSound(SoundsLocale.MATCH_START));
         sendTitle(CC.color(MessagesLocale.MATCH_START_TITLE_HEADER.getString()),
                 CC.color(MessagesLocale.MATCH_START_TITLE_FOOTER.getString()), 20);
     }
@@ -309,5 +330,13 @@ public class SoloFightMatch extends Match implements ISoloFightMatch {
 
     public Participant getBlueParticipant() {
         return participantA.getColor().equals(ParticipantColor.BLUE) ? participantA : participantB;
+    }
+
+    public String getWinnerName() {
+        return getWinner() != null ? getWinner().getName() : "";
+    }
+
+    public String getLoserName() {
+        return getLoser() != null ? getLoser().getName() : "";
     }
 }

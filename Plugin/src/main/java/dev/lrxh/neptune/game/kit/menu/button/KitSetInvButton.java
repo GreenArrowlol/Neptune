@@ -28,11 +28,13 @@ public class KitSetInvButton extends Button {
         player.closeInventory();
         player.getInventory().setContents(kit.getItems().toArray(new ItemStack[0]));
         player.sendMessage(CC.info("Once you're done changing around, type &aDone"));
-
     }
 
     @Override
     public ItemStack getItemStack(Player player) {
-        return new ItemBuilder(Material.LAVA_BUCKET).name("&dSet Inventory").build();
+        return new ItemBuilder(Material.LAVA_BUCKET)
+                .name("&dSet Inventory")
+                .lore("&7Click to edit this kit's inventory")
+                .build();
     }
 }

@@ -7,10 +7,11 @@ import dev.lrxh.neptune.feature.leaderboard.impl.PlayerEntry;
 import dev.lrxh.neptune.feature.queue.QueueEntry;
 import dev.lrxh.neptune.feature.queue.QueueService;
 import dev.lrxh.neptune.game.kit.Kit;
-import dev.lrxh.neptune.providers.clickable.Replacement;
 import dev.lrxh.neptune.utils.ItemBuilder;
-import dev.lrxh.neptune.utils.ItemUtils;
 import dev.lrxh.neptune.utils.menu.Button;
+import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
+import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
+
 import org.bukkit.entity.Player;
 import org.bukkit.event.inventory.ClickType;
 import org.bukkit.inventory.ItemStack;
@@ -20,10 +21,16 @@ import java.util.List;
 
 public class QueueSelectButton extends Button {
     private final Kit kit;
+    private final int teamSize;
 
     public QueueSelectButton(int slot, Kit kit) {
+        this(slot, kit, 1);
+    }
+
+    public QueueSelectButton(int slot, Kit kit, int teamSize) {
         super(slot);
         this.kit = kit;
+        this.teamSize = teamSize;
     }
 
     @Override
@@ -56,8 +63,8 @@ public class QueueSelectButton extends Button {
                 line = line.replaceAll("<player_" + split[1] + "_" + i + ">", "???");
                 line = line.replaceAll("<value" + split[1] + "_" + i + ">", "???");
             } else {
-                line = line.replaceAll("<player_" + split[1] + "_" + i + ">", playerEntry.getUsername());
-                line = line.replaceAll("<value" + split[1] + "_" + i + ">", String.valueOf(playerEntry.getValue()));
+                line = line.replaceAll("<player_" + split[1] + "_" + i + ">", playerEntry.username());
+                line = line.replaceAll("<value" + split[1] + "_" + i + ">", String.valueOf(playerEntry.value()));
             }
 
             lore.add(line);
@@ -65,18 +72,19 @@ public class QueueSelectButton extends Button {
 
 
         return new ItemBuilder(kit.getIcon()).name(MenusLocale.QUEUE_SELECT_KIT_NAME.getString().replace("<kit>", kit.getDisplayName()))
-                .lore(ItemUtils.getLore(lore,
-                        new Replacement("<kit>", kit.getDisplayName()),
-                        new Replacement("<kitName>", kit.getName()),
-                        new Replacement("<playing>", String.valueOf(kit.getPlaying())),
-                        new Replacement("<queue>", String.valueOf(kit.getQueue()))), player)
-                .amount(kit.getQueue())
+                .lore(lore, TagResolver.resolver(
+                        Placeholder.parsed("kit", kit.getDisplayName()),
+                        Placeholder.unparsed("kit-name", kit.getName()),
+                        Placeholder.unparsed("playing", String.valueOf(kit.getPlaying())),
+                        Placeholder.unparsed("queue", String.valueOf(QueueService.get().getEntries(kit, teamSize).size())),
+                        Placeholder.unparsed("mode", teamSize + "v" + teamSize)), player)
+                .amount(QueueService.get().getEntries(kit, teamSize).size())
                 .build();
     }
 
     @Override
     public void onClick(ClickType type, Player player) {
-        QueueService.get().add(new QueueEntry(kit, player.getUniqueId()), true);
+        QueueService.get().add(new QueueEntry(kit, player.getUniqueId(), teamSize), true);
         player.closeInventory();
     }
 }

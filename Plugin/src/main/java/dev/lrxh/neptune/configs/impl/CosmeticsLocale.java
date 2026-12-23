@@ -52,4 +52,6 @@ public enum CosmeticsLocale implements IDataAccessor {
         return ConfigService.get().getCosmeticsConfig();
     }
 
+    public void update() {
+    }
 }

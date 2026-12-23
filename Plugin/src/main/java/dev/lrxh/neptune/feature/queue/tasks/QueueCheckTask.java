@@ -1,63 +1,64 @@
 package dev.lrxh.neptune.feature.queue.tasks;
 
+import dev.lrxh.api.arena.IArena;
+import dev.lrxh.neptune.API;
+import dev.lrxh.neptune.configs.impl.MessagesLocale;
+import dev.lrxh.neptune.feature.queue.QueueEntry;
+import dev.lrxh.neptune.feature.queue.QueueService;
+import dev.lrxh.neptune.feature.queue.TeamQueueSettings;
+import dev.lrxh.neptune.game.kit.Kit;
+import dev.lrxh.neptune.game.match.MatchService;
+import dev.lrxh.neptune.game.match.impl.participant.Participant;
+import dev.lrxh.neptune.game.match.impl.team.MatchTeam;
+import dev.lrxh.neptune.profile.impl.Profile;
+import dev.lrxh.neptune.utils.CC;
+import dev.lrxh.neptune.utils.PlayerUtil;
+import dev.lrxh.neptune.utils.tasks.NeptuneRunnable;
+import dev.lrxh.neptune.utils.tasks.TaskScheduler;
+import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
+import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
+import org.bukkit.entity.Player;
+
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Queue;
 import java.util.UUID;
 
-import org.bukkit.Bukkit;
-import org.bukkit.entity.Player;
-
-import dev.lrxh.neptune.API;
-import dev.lrxh.neptune.configs.impl.MessagesLocale;
-import dev.lrxh.neptune.feature.queue.QueueEntry;
-import dev.lrxh.neptune.feature.queue.QueueService;
-import dev.lrxh.neptune.game.kit.Kit;
-import dev.lrxh.neptune.game.kit.impl.KitRule;
-import dev.lrxh.neptune.game.match.MatchService;
-import dev.lrxh.neptune.game.match.impl.participant.Participant;
-import dev.lrxh.neptune.profile.data.ProfileState;
-import dev.lrxh.neptune.profile.data.SettingData;
-import dev.lrxh.neptune.profile.impl.Profile;
-import dev.lrxh.neptune.providers.clickable.Replacement;
-import dev.lrxh.neptune.providers.placeholder.PlaceholderUtil;
-import dev.lrxh.neptune.utils.CC;
-import dev.lrxh.neptune.utils.PlayerUtil;
-import dev.lrxh.neptune.utils.tasks.NeptuneRunnable;
-import dev.lrxh.neptune.utils.tasks.TaskScheduler;
-
 public class QueueCheckTask extends NeptuneRunnable {
+    private static final long PING_BYPASS_MILLIS = 10_000L;
+
     @Override
     public void run() {
 
         for (Queue<QueueEntry> queue : QueueService.get().getAllQueues().values()) {
             for (QueueEntry entry : queue) {
-                Player player = Bukkit.getPlayer(entry.getUuid());
-                if (player != null) {
-                    player.sendActionBar(CC.color(PlaceholderUtil.format(MessagesLocale.QUEUE_ACTION_BAR.getString(), player)));
+                Profile profile = API.getProfile(entry.getUuid());
+                if (profile != null && profile.getPlayer() != null) {
+                    Player player = profile.getPlayer();
+                    player.sendActionBar(CC.returnMessage(player, MessagesLocale.QUEUE_ACTION_BAR.getString()
+                            .replace("<mode>", entry.getTeamSize() + "v" + entry.getTeamSize())));
                 }
             }
         }
 
         for (Map.Entry<Kit, Queue<QueueEntry>> entry : QueueService.get().getAllQueues().entrySet()) {
             Kit kit = entry.getKey();
-            Queue<QueueEntry> kitQueue = entry.getValue();
+            checkTeamQueues(kit);
+            List<QueueEntry> kitQueue = QueueService.get().getEntries(kit, 1);
+
 
             if (kitQueue.size() < 2) {
                 continue;
             }
 
-            List<QueueEntry> queueList = new ArrayList<>(kitQueue);
-            QueueEntry[] matchedPair = findCompatiblePair(queueList);
-            
-            if (matchedPair == null) {
+            QueueEntry[] pair = findCompatiblePair(kitQueue);
+            if (pair == null) {
                 continue;
             }
-
-            QueueEntry queueEntry1 = matchedPair[0];
-            QueueEntry queueEntry2 = matchedPair[1];
-
+            QueueEntry queueEntry1 = pair[0];
+            QueueEntry queueEntry2 = pair[1];
             QueueService.get().remove(queueEntry1);
             QueueService.get().remove(queueEntry2);
 
@@ -67,99 +68,133 @@ public class QueueCheckTask extends NeptuneRunnable {
             Profile profile1 = API.getProfile(uuid1);
             Profile profile2 = API.getProfile(uuid2);
 
-            Player player1 = Bukkit.getPlayer(uuid1);
-            Player player2 = Bukkit.getPlayer(uuid2);
-
             int ping1 = PlayerUtil.getPing(uuid1);
             int ping2 = PlayerUtil.getPing(uuid2);
 
-            profile1.setState(ProfileState.IN_GAME);
-            profile2.setState(ProfileState.IN_GAME);
+            Player player1 = profile1.getPlayer();
+            Player player2 = profile2.getPlayer();
 
             kit.getRandomArena().thenAccept(arena -> {
                 if (arena == null) {
-                    PlayerUtil.sendMessage(uuid1, CC.error("No valid arena was found for this kit!"));
-                    PlayerUtil.sendMessage(uuid2, CC.error("No valid arena was found for this kit!"));
-                    profile1.setState(ProfileState.IN_LOBBY);
-                    profile2.setState(ProfileState.IN_LOBBY);
                     QueueService.get().add(queueEntry1, false);
                     QueueService.get().add(queueEntry2, false);
-                    profile1.setState(ProfileState.IN_QUEUE);
-                    profile2.setState(ProfileState.IN_QUEUE);
                     return;
                 }
 
                 Participant participant1 = new Participant(player1);
                 Participant participant2 = new Participant(player2);
 
-                MessagesLocale.MATCH_FOUND.send(uuid1,
-                        new Replacement("<opponent>", participant2.getNameUnColored()),
-                        new Replacement("<kit>", kit.getDisplayName()),
-                        new Replacement("<arena>", arena.getDisplayName()),
-                        new Replacement("<opponent-ping>", String.valueOf(ping2)),
-                        new Replacement("<opponent-elo>", String.valueOf(profile2.getGameData().get(kit).getElo())),
-                        new Replacement("<elo>", String.valueOf(profile1.getGameData().get(kit).getElo())),
-                        new Replacement("<ping>", String.valueOf(ping1)));
+                MessagesLocale.MATCH_FOUND.send(uuid1, TagResolver.resolver(
+                        Placeholder.parsed("kit", kit.getDisplayName()),
+                        Placeholder.parsed("arena", arena.getDisplayName()),
+                        Placeholder.unparsed("opponent", participant2.getNameUnColored()),
+                        Placeholder.unparsed("opponent-ping", String.valueOf(ping2)),
+                        Placeholder.unparsed("opponent-elo", String.valueOf(profile2.getGameData().get(kit).getElo())),
+                        Placeholder.unparsed("elo", String.valueOf(profile1.getGameData().get(kit).getElo())),
+                        Placeholder.unparsed("ping", String.valueOf(ping1))));
 
-                MessagesLocale.MATCH_FOUND.send(uuid2,
-                        new Replacement("<opponent>", participant1.getNameUnColored()),
-                        new Replacement("<kit>", kit.getDisplayName()),
-                        new Replacement("<arena>", arena.getDisplayName()),
-                        new Replacement("<opponent-ping>", String.valueOf(ping1)),
-                        new Replacement("<opponent-elo>", String.valueOf(profile1.getGameData().get(kit).getElo())),
-                        new Replacement("<elo>", String.valueOf(profile2.getGameData().get(kit).getElo())),
-                        new Replacement("<ping>", String.valueOf(ping2)));
+                MessagesLocale.MATCH_FOUND.send(uuid2, TagResolver.resolver(
+                        Placeholder.parsed("kit", kit.getDisplayName()),
+                        Placeholder.parsed("arena", arena.getDisplayName()),
+                        Placeholder.unparsed("opponent", participant1.getNameUnColored()),
+                        Placeholder.unparsed("opponent-ping", String.valueOf(ping1)),
+                        Placeholder.unparsed("opponent-elo", String.valueOf(profile1.getGameData().get(kit).getElo())),
+                        Placeholder.unparsed("elo", String.valueOf(profile2.getGameData().get(kit).getElo())),
+                        Placeholder.unparsed("ping", String.valueOf(ping2))));
 
                 TaskScheduler.get().startTaskCurrentTick(new NeptuneRunnable() {
                     @Override
                     public void run() {
                         MatchService.get().startMatch(participant1, participant2, kit, arena, false,
-                                kit.is(KitRule.BEST_OF_THREE) ? 3 : 1);
+                                kit.getRounds());
                     }
                 });
-            }).exceptionally(ex -> {
-                profile1.setState(ProfileState.IN_LOBBY);
-                profile2.setState(ProfileState.IN_LOBBY);
-                QueueService.get().add(queueEntry1, false);
-                QueueService.get().add(queueEntry2, false);
-                profile1.setState(ProfileState.IN_QUEUE);
-                profile2.setState(ProfileState.IN_QUEUE);
-                ex.printStackTrace();
-                return null;
             });
         }
     }
 
-    private QueueEntry[] findCompatiblePair(List<QueueEntry> queueList) {
-        for (int i = 0; i < queueList.size(); i++) {
-            QueueEntry entry1 = queueList.get(i);
-            UUID uuid1 = entry1.getUuid();
-            Profile profile1 = API.getProfile(uuid1);
-            Player player1 = Bukkit.getPlayer(uuid1);
-
-            if (profile1 == null || player1 == null) continue;
-
-            SettingData settings1 = profile1.getSettingData();
-            int ping1 = PlayerUtil.getPing(uuid1);
-
-            for (int j = i + 1; j < queueList.size(); j++) {
-                QueueEntry entry2 = queueList.get(j);
-                UUID uuid2 = entry2.getUuid();
-                Profile profile2 = API.getProfile(uuid2);
-                Player player2 = Bukkit.getPlayer(uuid2);
-
-                if (profile2 == null || player2 == null) continue;
-                if (!entry1.getKit().equals(entry2.getKit())) continue;
-
-                SettingData settings2 = profile2.getSettingData();
-                int ping2 = PlayerUtil.getPing(uuid2);
-
-                if (ping2 <= settings1.getMaxPing() && ping1 <= settings2.getMaxPing()) {
-                    return new QueueEntry[]{entry1, entry2};
+    private QueueEntry[] findCompatiblePair(List<QueueEntry> entries) {
+        for (int i = 0; i < entries.size(); i++) {
+            QueueEntry first = entries.get(i);
+            Profile firstProfile = API.getProfile(first.getUuid());
+            if (firstProfile == null || firstProfile.getPlayer() == null) {
+                continue;
+            }
+            for (int j = i + 1; j < entries.size(); j++) {
+                QueueEntry second = entries.get(j);
+                Profile secondProfile = API.getProfile(second.getUuid());
+                if (secondProfile == null || secondProfile.getPlayer() == null) {
+                    continue;
+                }
+                int firstPing = PlayerUtil.getPing(first.getUuid());
+                int secondPing = PlayerUtil.getPing(second.getUuid());
+                boolean pingInRange = secondPing <= firstProfile.getSettingData().getMaxPing()
+                        && firstPing <= secondProfile.getSettingData().getMaxPing();
+                boolean waitedTooLong = first.getTime().getElapsed() >= PING_BYPASS_MILLIS
+                        || second.getTime().getElapsed() >= PING_BYPASS_MILLIS;
+                if (pingInRange || waitedTooLong) {
+                    return new QueueEntry[]{first, second};
                 }
             }
         }
         return null;
     }
 
+    private void checkTeamQueues(Kit kit) {
+        for (int size : TeamQueueSettings.getSizes(kit)) {
+            List<QueueEntry> waiting = QueueService.get().getEntries(kit, size).stream().filter(this::isWaiting).toList();
+            if (waiting.size() < size * 2) {
+                continue;
+            }
+            List<QueueEntry> selected = new ArrayList<>(waiting.subList(0, size * 2));
+
+            // players stay in the queue until an arena is found, so nobody loses their place
+            kit.getRandomArena().thenAccept(arena -> {
+                if (arena == null) {
+                    return;
+                }
+                TaskScheduler.get().startTaskCurrentTick(new NeptuneRunnable() {
+                    @Override
+                    public void run() {
+                        if (!selected.stream().allMatch(QueueCheckTask.this::isWaiting)) {
+                            arena.remove();
+                            return;
+                        }
+                        startTeamMatch(kit, arena, selected);
+                    }
+                });
+            });
+        }
+    }
+
+    private boolean isWaiting(QueueEntry entry) {
+        Profile profile = API.getProfile(entry.getUuid());
+        return profile != null && profile.getPlayer() != null && QueueService.get().get(entry.getUuid()) == entry;
+    }
+
+    private void startTeamMatch(Kit kit, IArena arena, List<QueueEntry> selected) {
+        List<Participant> participants = new ArrayList<>();
+        for (QueueEntry entry : selected) {
+            QueueService.get().remove(entry);
+            participants.add(new Participant(API.getProfile(entry.getUuid()).getPlayer()));
+        }
+        Collections.shuffle(participants);
+
+        int size = participants.size() / 2;
+        MatchTeam teamA = new MatchTeam(new ArrayList<>(participants.subList(0, size)));
+        MatchTeam teamB = new MatchTeam(new ArrayList<>(participants.subList(size, size * 2)));
+        teamA.setOpponentTeam(teamB);
+        teamB.setOpponentTeam(teamA);
+
+        for (Participant participant : participants) {
+            MatchTeam own = teamA.participants().contains(participant) ? teamA : teamB;
+            MessagesLocale.TEAM_MATCH_FOUND.send(participant.getPlayerUUID(), TagResolver.resolver(
+                    Placeholder.parsed("kit", kit.getDisplayName()),
+                    Placeholder.parsed("arena", arena.getDisplayName()),
+                    Placeholder.unparsed("mode", size + "v" + size),
+                    Placeholder.unparsed("teammates", own.getTeamNames()),
+                    Placeholder.unparsed("opponents", own.getOpponentTeam().getTeamNames())));
+        }
+        MatchService.get().startMatch(teamA, teamB, kit, arena);
+    }
 }

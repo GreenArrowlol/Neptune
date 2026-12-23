@@ -1,23 +1,18 @@
 package dev.lrxh.neptune.profile.impl;
 
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.Map;
-import java.util.Objects;
-import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
-
-import org.bukkit.Bukkit;
-import org.bukkit.entity.Player;
-import org.bukkit.permissions.PermissionAttachmentInfo;
-
+import dev.lrxh.api.events.PlayerLeaveEvent;
 import dev.lrxh.api.profile.IProfile;
 import dev.lrxh.api.profile.IProfileState;
+import dev.lrxh.api.match.IMatch;
 import dev.lrxh.neptune.API;
 import dev.lrxh.neptune.Neptune;
 import dev.lrxh.neptune.configs.impl.MessagesLocale;
-import dev.lrxh.neptune.feature.cosmetics.CosmeticService;
-import dev.lrxh.neptune.feature.cosmetics.impl.KillEffect;
+import dev.lrxh.neptune.configs.impl.SettingsLocale;
+import dev.lrxh.neptune.feature.cosmetics.KillEffect;
+import dev.lrxh.neptune.feature.cosmetics.impl.cosmetics.armortrims.ArmorTrimCosmetic;
+import dev.lrxh.neptune.feature.cosmetics.impl.cosmetics.killmessage.KillMessageCosmetic;
+import dev.lrxh.neptune.feature.cosmetics.impl.cosmetics.shieldpatterns.ShieldPatternCosmetic;
+import dev.lrxh.neptune.feature.customkit.CustomKitService;
 import dev.lrxh.neptune.feature.divisions.DivisionService;
 import dev.lrxh.neptune.feature.hotbar.HotbarService;
 import dev.lrxh.neptune.feature.party.Party;
@@ -28,14 +23,9 @@ import dev.lrxh.neptune.game.kit.Kit;
 import dev.lrxh.neptune.game.kit.KitService;
 import dev.lrxh.neptune.game.kit.procedure.KitProcedure;
 import dev.lrxh.neptune.game.match.Match;
-import dev.lrxh.neptune.profile.data.GameData;
-import dev.lrxh.neptune.profile.data.KitData;
-import dev.lrxh.neptune.profile.data.ProfileState;
-import dev.lrxh.neptune.profile.data.SettingData;
-import dev.lrxh.neptune.profile.data.Visibility;
-import dev.lrxh.neptune.providers.clickable.ClickableComponent;
-import dev.lrxh.neptune.providers.clickable.Replacement;
+import dev.lrxh.neptune.profile.data.*;
 import dev.lrxh.neptune.providers.database.DatabaseService;
+import dev.lrxh.neptune.providers.request.Request;
 import dev.lrxh.neptune.providers.database.impl.DataDocument;
 import dev.lrxh.neptune.utils.Cooldown;
 import dev.lrxh.neptune.utils.ItemUtils;
@@ -43,7 +33,14 @@ import dev.lrxh.neptune.utils.PlayerUtil;
 import dev.lrxh.neptune.utils.tasks.NeptuneRunnable;
 import lombok.Getter;
 import lombok.Setter;
-import net.kyori.adventure.text.TextComponent;
+import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
+
+import org.bukkit.Bukkit;
+import org.bukkit.entity.Player;
+import org.bukkit.permissions.PermissionAttachmentInfo;
+
+import java.util.*;
+import java.util.concurrent.CompletableFuture;
 
 @Getter
 @Setter
@@ -59,6 +56,7 @@ public class Profile implements IProfile {
     private Visibility visibility;
     private ArenaProcedure arenaProcedure;
     private KitProcedure kitProcedure;
+    private Player partyInviteTarget;
     private boolean fake;
 
     public Profile(String name, UUID uuid, Neptune plugin, boolean fake) {
@@ -94,9 +92,11 @@ public class Profile implements IProfile {
                     gameData.setMatchHistories(
                             gameData.deserializeHistory(dataDocument.getList("history", new ArrayList<>())));
 
+                    CustomKitService.get().load(profile.getPlayerUUID(),
+                            dataDocument.getList("customKits", new ArrayList<>()));
+
                     DataDocument kitStatistics = dataDocument.getDataDocument("kitData");
                     DataDocument settings = dataDocument.getDataDocument("settings");
-
                     for (Kit kit : KitService.get().kits) {
                         DataDocument kitDocument = kitStatistics.getDataDocument(kit.getName());
                         if (kitDocument == null)
@@ -104,15 +104,18 @@ public class Profile implements IProfile {
 
                         KitData profileKitData = gameData.get(kit);
                         profileKitData.setCurrentStreak(kitDocument.getInteger("WIN_STREAK_CURRENT", 0));
-                        profileKitData.setKills(kitDocument.getInteger("WINS", 0));
-                        profileKitData.setElo(kitDocument.getInteger("ELO", 0));
+                        profileKitData.setKills(kitDocument.getInteger("KILLS", 0));
+                        profileKitData.setDeaths(kitDocument.getInteger("DEATHS", 0));
+                        profileKitData.setWins(kitDocument.getInteger("WINS", 0));
+                        profileKitData.setLosses(kitDocument.getInteger("LOSSES", 0));
+                        profileKitData.setElo(kitDocument.getInteger("ELO", SettingsLocale.STARTING_ELO.getInt()));
                         profileKitData.setDivision(DivisionService.get().getDivisionByElo(profileKitData.getElo()));
-                        profileKitData.setDeaths(kitDocument.getInteger("LOSSES", 0));
                         profileKitData.setBestStreak(kitDocument.getInteger("WIN_STREAK_BEST", 0));
                         profileKitData.setKitLoadout(
                                 Objects.equals(kitDocument.getString("kit"), "")
                                         ? kit.getItems()
                                         : ItemUtils.deserialize(kitDocument.getString("kit")));
+                        profileKitData.setCustomTrim(readCustomTrim(kitDocument));
 
                         DataDocument customPersistentData = kitDocument.getDataDocument("customPersistentData");
                         if (customPersistentData != null) {
@@ -125,7 +128,6 @@ public class Profile implements IProfile {
                     }
 
                     gameData.setLastPlayedKit(kitStatistics.getString("lastPlayedKit", ""));
-
                     settingData.setPlayerVisibility(settings.getBoolean("showPlayers", true));
                     settingData.setAllowSpectators(settings.getBoolean("allowSpectators", true));
                     settingData.setAllowDuels(settings.getBoolean("allowDuels", true));
@@ -133,8 +135,10 @@ public class Profile implements IProfile {
                     settingData.setMaxPing(settings.getInteger("maxPing", 350));
                     settingData.setKillEffect(KillEffect.valueOf(settings.getString("killEffect", "NONE")));
                     settingData.setMenuSound(settings.getBoolean("menuSound", false));
-                    settingData.setKillMessagePackage(
-                            CosmeticService.get().getDeathMessagePackage(settings.getString("deathMessagePackage")));
+                    settingData.setKillMessagePackage(KillMessageCosmetic.get().getOrDefault(settings.getString("deathMessagePackage")));
+                    settingData.setArmorTrimPackage(ArmorTrimCosmetic.get().getOrDefault(settings.getString("armorTrimPackage")));
+                    settingData.setCustomTrim(readCustomTrim(settings));
+                    settingData.setShieldPatternPackage(ShieldPatternCosmetic.get().getOrDefault(settings.getString("shieldPatternPackage")));
 
                     DataDocument globalCustomPersistentData = dataDocument.getDataDocument("customPersistentData");
                     if (globalCustomPersistentData != null) {
@@ -160,6 +164,8 @@ public class Profile implements IProfile {
 
             dataDocument.put("history", gameData.serializeHistory());
 
+            dataDocument.put("customKits", CustomKitService.get().serialize(profile.getPlayerUUID()));
+
             DataDocument kitStatsDoc = new DataDocument();
 
             for (Kit kit : KitService.get().kits) {
@@ -167,9 +173,11 @@ public class Profile implements IProfile {
                 KitData entry = gameData.get(kit);
 
                 kitStatisticsDocument.put("WIN_STREAK_CURRENT", entry.getCurrentStreak());
-                kitStatisticsDocument.put("WINS", entry.getKills());
+                kitStatisticsDocument.put("WINS", entry.getWins());
+                kitStatisticsDocument.put("LOSSES", entry.getLosses());
+                kitStatisticsDocument.put("KILLS", entry.getKills());
+                kitStatisticsDocument.put("DEATHS", entry.getDeaths());
                 kitStatisticsDocument.put("ELO", entry.getElo());
-                kitStatisticsDocument.put("LOSSES", entry.getDeaths());
                 kitStatisticsDocument.put("WIN_STREAK_BEST", entry.getBestStreak());
                 kitStatisticsDocument.put(
                         "kit",
@@ -184,6 +192,7 @@ public class Profile implements IProfile {
                     customPersistentData.put(key, entry.getPersistentData().get(key));
                 }
                 kitStatisticsDocument.put("customPersistentData", customPersistentData);
+                writeCustomTrim(kitStatisticsDocument, entry.getCustomTrim());
 
                 kitStatsDoc.put(kit.getName(), kitStatisticsDocument);
             }
@@ -200,6 +209,9 @@ public class Profile implements IProfile {
             settingsDoc.put("killEffect", settingData.getKillEffect().toString());
             settingsDoc.put("menuSound", settingData.isMenuSound());
             settingsDoc.put("deathMessagePackage", settingData.getKillMessagePackage().getName());
+            settingsDoc.put("armorTrimPackage", settingData.getArmorTrimPackage().getName());
+            writeCustomTrim(settingsDoc, settingData.getCustomTrim());
+            settingsDoc.put("shieldPatternPackage", settingData.getShieldPatternPackage().getName());
             dataDocument.put("settings", settingsDoc);
 
             DataDocument globalCustomPersistentData = new DataDocument();
@@ -208,8 +220,30 @@ public class Profile implements IProfile {
             }
             dataDocument.put("customPersistentData", globalCustomPersistentData);
 
-            DatabaseService.get().getDatabase().replace(profile.getPlayerUUID(), dataDocument);
+            DatabaseService.get().getDatabase().replace(profile.getPlayerUUID(), dataDocument).join();
         });
+    }
+
+    private static CustomTrim readCustomTrim(DataDocument document) {
+        Object value = document.data.get("customTrim");
+        if (!(value instanceof DataDocument trimDocument)) return null;
+        Object none = trimDocument.data.get("none");
+        Object pattern = trimDocument.data.get("pattern");
+        Object material = trimDocument.data.get("material");
+        if (!(none instanceof Boolean) && !(pattern instanceof String) && !(material instanceof String)) return null;
+        return CustomTrim.fromStorage(pattern instanceof String ? (String) pattern : null,
+                material instanceof String ? (String) material : null, Boolean.TRUE.equals(none));
+    }
+
+    private static void writeCustomTrim(DataDocument document, CustomTrim trim) {
+        if (trim == null) return;
+        DataDocument trimDocument = new DataDocument();
+        trimDocument.put("none", trim.isNone());
+        if (!trim.isNone()) {
+            trimDocument.put("pattern", trim.getPatternKey());
+            trimDocument.put("material", trim.getMaterialKey());
+        }
+        document.put("customTrim", trimDocument);
     }
 
     public void handleVisibility() {
@@ -326,79 +360,54 @@ public class Profile implements IProfile {
         return Bukkit.getPlayer(playerUUID);
     }
 
-    public void sendDuel(DuelRequest duelRequest) {
-        UUID senderUUID = duelRequest.getSender();
-
-        Player sender = Bukkit.getPlayer(senderUUID);
-        if (sender == null)
-            return;
-
-        Player player = Bukkit.getPlayer(playerUUID);
-        if (player == null)
-            return;
-
-        MessagesLocale.DUEL_REQUEST_SENDER.send(sender.getUniqueId(),
-                new Replacement("<receiver>", username),
-                new Replacement("<kit>", duelRequest.getKit().getDisplayName()),
-                new Replacement("<rounds>", String.valueOf(duelRequest.getRounds())),
-                new Replacement("<arena>", duelRequest.getArena().getDisplayName()));
-
-        gameData.addRequest(duelRequest, senderUUID,
-                ignore -> {
-                    MessagesLocale.DUEL_EXPIRED.send(senderUUID, new Replacement("<player>", player.getName()));
-                    duelRequest.getArena().remove();
-                });
-
-        TextComponent accept = new ClickableComponent(MessagesLocale.DUEL_ACCEPT.getString(),
-                "/duel accept-uuid " + duelRequest.getSender().toString(), MessagesLocale.DUEL_ACCEPT_HOVER.getString())
-                .build();
-
-        TextComponent deny = new ClickableComponent(MessagesLocale.DUEL_DENY.getString(),
-                "/duel deny-uuid " + duelRequest.getSender().toString(), MessagesLocale.DUEL_DENY_HOVER.getString())
-                .build();
-
-        MessagesLocale.DUEL_REQUEST_RECEIVER.send(playerUUID,
-                new Replacement("<accept>", accept),
-                new Replacement("<deny>", deny),
-                new Replacement("<kit>", duelRequest.getKit().getDisplayName()),
-                new Replacement("<arena>", duelRequest.getArena().getDisplayName()),
-                new Replacement("<rounds>", String.valueOf(duelRequest.getRounds())),
-                new Replacement("<sender>", sender.getName()));
+    public void forfeit() {
+        ProfileState state = getState();
+        String previousStatus = getProfileState();
+        switch (state) {
+            case IN_SPECTATOR:
+                getMatch().removeSpectator(getPlayer().getUniqueId(), true);
+                return;
+            case IN_GAME:
+                getMatch().onLeave(getMatch().getParticipant(getPlayer().getUniqueId()), false);
+                MessagesLocale.MATCH_FORFEIT.send(getPlayer());
+                return;
+            case IN_CUSTOM:
+                PlayerUtil.reset(getPlayer());
+                setState(ProfileState.IN_LOBBY);
+                PlayerUtil.teleportToSpawn(getPlayer().getUniqueId());
+                return;
+            default:
+                break;
+        }
+        PlayerLeaveEvent event = new PlayerLeaveEvent(this, previousStatus);
+        Bukkit.getPluginManager().callEvent(event);
+        PlayerUtil.teleportToSpawn(getPlayer().getUniqueId());
     }
 
-    public void sendRematch(DuelRequest duelRequest) {
+    public void sendRequest(DuelRequest duelRequest, boolean rematch) {
         UUID senderUUID = duelRequest.getSender();
 
         Player sender = Bukkit.getPlayer(senderUUID);
-        if (sender == null)
+        if (sender == null) {
+            if (duelRequest.getArena() != null) duelRequest.getArena().remove();
             return;
+        }
 
         Player player = Bukkit.getPlayer(playerUUID);
-        if (player == null)
+        if (player == null) {
+            if (duelRequest.getArena() != null) duelRequest.getArena().remove();
             return;
+        }
 
-        MessagesLocale.REMATCH_REQUEST_SENDER.send(sender.getUniqueId(),
-                new Replacement("<receiver>", username),
-                new Replacement("<arena>", duelRequest.getArena().getDisplayName()));
+        duelRequest.sendSenderMessage(playerUUID, rematch);
 
-        gameData.addRequest(duelRequest, senderUUID, ignore -> MessagesLocale.REMATCH_EXPIRED.send(senderUUID,
-                new Replacement("<player>", player.getName())));
+        gameData.addRequest(duelRequest, senderUUID, ignore -> {
+            (rematch ? MessagesLocale.REMATCH_EXPIRED : MessagesLocale.DUEL_EXPIRED)
+                    .send(senderUUID, Placeholder.unparsed("player", player.getName()));
+            duelRequest.getArena().remove();
+        });
 
-        TextComponent accept = new ClickableComponent(MessagesLocale.REMATCH_ACCEPT.getString(),
-                "/duel accept-uuid " + duelRequest.getSender().toString(),
-                MessagesLocale.REMATCH_ACCEPT_HOVER.getString()).build();
-
-        TextComponent deny = new ClickableComponent(MessagesLocale.REMATCH_DENY.getString(),
-                "/duel accept-uuid " + duelRequest.getSender().toString(),
-                MessagesLocale.REMATCH_DENY_HOVER.getString()).build();
-
-        MessagesLocale.REMATCH_REQUEST_RECEIVER.send(playerUUID,
-                new Replacement("<accept>", accept),
-                new Replacement("<deny>", deny),
-                new Replacement("<kit>", duelRequest.getKit().getDisplayName()),
-                new Replacement("<arena>", duelRequest.getArena().getDisplayName()),
-                new Replacement("<rounds>", String.valueOf(duelRequest.getRounds())),
-                new Replacement("<sender>", sender.getName()));
+        duelRequest.sendReceiverMessage(playerUUID, rematch);
     }
 
     public Party createParty() {
@@ -420,13 +429,14 @@ public class Profile implements IProfile {
             return;
         }
 
-        party.broadcast(MessagesLocale.PARTY_LEFT,
-                new Replacement("<player>", username));
+        party.broadcast(MessagesLocale.PARTY_LEFT, Placeholder.unparsed("player", username));
         party.remove(playerUUID);
     }
 
     public void acceptDuel(UUID senderUUID) {
-        ((DuelRequest) gameData.getRequests().get(senderUUID)).start(playerUUID);
+        Request request = gameData.getRequests().get(senderUUID);
+        if (!(request instanceof DuelRequest duelRequest)) return;
+        duelRequest.start(playerUUID);
         gameData.removeRequest(senderUUID);
     }
 
@@ -448,6 +458,11 @@ public class Profile implements IProfile {
     }
 
     public Match getMatch() {
+        return gameData.getMatch();
+    }
+
+    @Override
+    public IMatch getIMatch() {
         return gameData.getMatch();
     }
 

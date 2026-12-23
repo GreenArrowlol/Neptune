@@ -1,7 +1,7 @@
 name: Neptune
-version: '2.1.0'
+version: ${project.version}
 main: dev.lrxh.neptune.Neptune
-api-version: '1.21.6'
+api-version: 26.2
 
 description: Neptune - Practice Core
 
@@ -10,6 +10,10 @@ description: Neptune - Practice Core
 
 dependencies:
   server:
+    packetevents:
+      required: true
+      load: BEFORE
+      join-classpath: true
     PlaceholderAPI:
       required: false
       load: BEFORE
@@ -19,6 +23,10 @@ dependencies:
       load: BEFORE
       join-classpath: true
     Worlds:
+      required: false
+      load: BEFORE
+      join-classpath: true
+    FastAsyncWorldEdit:
       required: false
       load: BEFORE
       join-classpath: true

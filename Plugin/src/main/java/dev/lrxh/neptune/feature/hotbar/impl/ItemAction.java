@@ -2,7 +2,12 @@ package dev.lrxh.neptune.feature.hotbar.impl;
 
 import dev.lrxh.neptune.API;
 import dev.lrxh.neptune.configs.impl.MessagesLocale;
+import dev.lrxh.neptune.feature.customkit.menu.CustomKitsMenu;
+import dev.lrxh.neptune.feature.customkit.queue.CustomKitQueueService;
 import dev.lrxh.neptune.feature.divisions.menu.DivisionsMenu;
+import dev.lrxh.neptune.feature.event.AutomatedEvent;
+import dev.lrxh.neptune.feature.event.EventService;
+import dev.lrxh.neptune.feature.event.menu.EventAdminMenu;
 import dev.lrxh.neptune.feature.leaderboard.impl.LeaderboardType;
 import dev.lrxh.neptune.feature.leaderboard.menu.LeaderboardMenu;
 import dev.lrxh.neptune.feature.party.Party;
@@ -23,9 +28,9 @@ import dev.lrxh.neptune.game.match.menu.MatchListMenu;
 import dev.lrxh.neptune.game.match.menu.MatchSpectateTeleportMenu;
 import dev.lrxh.neptune.profile.data.ProfileState;
 import dev.lrxh.neptune.profile.impl.Profile;
-import dev.lrxh.neptune.providers.clickable.Replacement;
-import dev.lrxh.neptune.utils.CC;
 import dev.lrxh.neptune.utils.PlayerUtil;
+import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
+import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
 import org.bukkit.entity.Player;
 
 @SuppressWarnings("unused")
@@ -37,7 +42,7 @@ public enum ItemAction {
             Profile profile = API.getProfile(player);
 
             if (profile.getState().equals(ProfileState.IN_PARTY)) {
-                player.sendMessage(CC.color("&cYou can't queue while in a party."));
+                MessagesLocale.CANT_DO_THIS_NOW.send(player.getUniqueId());
                 return;
             }
             new QueueMenu().open(player);
@@ -48,14 +53,21 @@ public enum ItemAction {
         public void execute(Player player) {
             API.getProfile(player.getUniqueId()).setState(ProfileState.IN_LOBBY);
             QueueEntry queueEntry = QueueService.get().remove(player.getUniqueId());
+            CustomKitQueueService.get().unhost(player.getUniqueId());
             MessagesLocale.QUEUE_LEAVE.send(player.getUniqueId(),
-                    new Replacement("<kit>", queueEntry.getKit().getDisplayName()));
+                    Placeholder.parsed("kit", queueEntry != null ? queueEntry.getKit().getDisplayName() : "Custom Kit"));
         }
     },
     KIT_EDITOR() {
         @Override
         public void execute(Player player) {
             new KitEditorMenu().open(player);
+        }
+    },
+    CUSTOM_KITS() {
+        @Override
+        public void execute(Player player) {
+            new CustomKitsMenu().open(player);
         }
     },
     STATS() {
@@ -92,12 +104,12 @@ public enum ItemAction {
                 return;
             }
             Party party = profile.getGameData().getParty();
-            MessagesLocale.PARTY_INFO.send(player.getUniqueId(),
-                    new Replacement("<leader>", party.getLeaderName()),
-                    new Replacement("<privacy>", party.isOpen() ? "Open" : "Closed"),
-                    new Replacement("<max>", String.valueOf(party.getMaxUsers())),
-                    new Replacement("<members>", party.getUserNames()),
-                    new Replacement("<size>", String.valueOf(party.getUsers().size())));
+            MessagesLocale.PARTY_INFO.send(player.getUniqueId(), TagResolver.resolver(
+                    Placeholder.unparsed("leader", party.getLeaderName()),
+                    Placeholder.unparsed("privacy", party.isOpen() ? MessagesLocale.PARTY_PRIVACY_OPEN.getString() : MessagesLocale.PARTY_PRIVACY_CLOSED.getString()),
+                    Placeholder.unparsed("max", String.valueOf(party.getMaxUsers())),
+                    Placeholder.unparsed("members", party.getUserNames()),
+                    Placeholder.unparsed("size", String.valueOf(party.getUsers().size()))));
         }
     },
     PARTY_DISBAND() {
@@ -178,18 +190,22 @@ public enum ItemAction {
                 return;
             match.getKit().getRandomArena().thenAccept(arena -> {
                 if (arena == null) {
-                    player.sendMessage(CC.error("No arenas were found!"));
+                    MessagesLocale.QUEUE_NO_ARENAS.send(player);
                     return;
                 }
                 DuelRequest duelRequest = new DuelRequest(profile.getPlayerUUID(), match.getKit(), arena, false,
                         match.getRounds());
                 Player opponent = match.getParticipant(player).getOpponent().getPlayer();
-                if (opponent == null)
+                if (opponent == null) {
+                    arena.remove();
                     return;
+                }
                 Profile opponentProfile = API.getProfile(opponent);
-                if (opponentProfile == null)
+                if (opponentProfile == null) {
+                    arena.remove();
                     return;
-                opponentProfile.sendRematch(duelRequest);
+                }
+                opponentProfile.sendRequest(duelRequest, true);
             });
         }
     },
@@ -209,6 +225,47 @@ public enum ItemAction {
         @Override
         public void execute(Player player) {
             player.chat("/leave");
+        }
+    },
+    EVENT_START() {
+        @Override
+        public void execute(Player player) {
+            if (!player.hasPermission("neptune.event.start")) {
+                MessagesLocale.NO_PERMISSION.send(player.getUniqueId());
+                return;
+            }
+            new EventAdminMenu().open(player);
+        }
+    },
+    EVENT_LEAVE() {
+        @Override
+        public void execute(Player player) {
+            AutomatedEvent event = EventService.get().getActiveEvent();
+            if (event != null) {
+                event.getParticipants().remove(player.getUniqueId());
+            }
+            PlayerUtil.reset(player);
+            PlayerUtil.teleportToSpawn(player.getUniqueId());
+            Profile profile = API.getProfile(player);
+            profile.setState(profile.getGameData().getParty() == null ? ProfileState.IN_LOBBY : ProfileState.IN_PARTY);
+        }
+    },
+    EVENT_INFO() {
+        @Override
+        public void execute(Player player) {
+            AutomatedEvent event = EventService.get().getActiveEvent();
+            if (event == null) {
+                MessagesLocale.EVENT_NOT_ACTIVE.send(player.getUniqueId());
+                return;
+            }
+            MessagesLocale.EVENT_INFO_MESSAGE.send(player.getUniqueId(),
+                    TagResolver.resolver(
+                            Placeholder.unparsed("type", event.getType().name()),
+                            Placeholder.unparsed("players", String.valueOf(event.getParticipants().size())),
+                            Placeholder.unparsed("kit", event.getKit().getDisplayName()),
+                            Placeholder.unparsed("state", event.getState().name()),
+                            Placeholder.unparsed("round", String.valueOf(event.getCurrentRound()))
+                    ));
         }
     };
 

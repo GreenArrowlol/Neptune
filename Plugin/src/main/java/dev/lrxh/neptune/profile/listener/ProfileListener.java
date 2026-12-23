@@ -5,31 +5,35 @@ import dev.lrxh.neptune.API;
 import dev.lrxh.neptune.Neptune;
 import dev.lrxh.neptune.configs.impl.MessagesLocale;
 import dev.lrxh.neptune.feature.hotbar.HotbarService;
-import dev.lrxh.neptune.game.kit.Kit;
 import dev.lrxh.neptune.game.match.Match;
 import dev.lrxh.neptune.game.match.impl.participant.DeathCause;
 import dev.lrxh.neptune.game.match.impl.participant.Participant;
 import dev.lrxh.neptune.profile.ProfileService;
 import dev.lrxh.neptune.profile.data.ProfileState;
 import dev.lrxh.neptune.profile.impl.Profile;
-import dev.lrxh.neptune.providers.clickable.Replacement;
 import dev.lrxh.neptune.utils.CC;
 import dev.lrxh.neptune.utils.GithubUtils;
 import dev.lrxh.neptune.utils.PlayerUtil;
 import dev.lrxh.neptune.utils.ServerUtils;
+import dev.lrxh.neptune.utils.sign.SignInputMenu;
 import dev.lrxh.neptune.utils.tasks.NeptuneRunnable;
 import dev.lrxh.neptune.utils.tasks.TaskScheduler;
+import io.papermc.paper.event.player.AsyncPlayerSpawnLocationEvent;
+import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
+
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
-import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 
-import java.util.Arrays;
-
 public class ProfileListener implements Listener {
+
+    @EventHandler
+    public void onPlayerSpawnLocation(AsyncPlayerSpawnLocationEvent event) {
+        event.setSpawnLocation(Neptune.get().getCache().getSpawn());
+    }
 
     @EventHandler
     public void onJoin(PlayerJoinEvent event) {
@@ -42,16 +46,13 @@ public class ProfileListener implements Listener {
             player.sendMessage(CC.color("&eMessage: &f" + GithubUtils.getCommitMessage()));
         }
         event.joinMessage(null);
-
         ProfileService.get().createProfile(player)
                 .thenAccept(unused -> TaskScheduler.get().startTask(new NeptuneRunnable() {
                     @Override
                     public void run() {
-                        PlayerUtil.teleportToSpawn(player.getUniqueId());
-
                         if (!MessagesLocale.JOIN_MESSAGE.getString().equals("NONE")) {
                             ServerUtils.broadcast(MessagesLocale.JOIN_MESSAGE,
-                                    new Replacement("<player>", player.getName()));
+                                    Placeholder.unparsed("player", player.getName()));
                         }
                         PlayerUtil.reset(player);
                         HotbarService.get().giveItems(player);
@@ -63,6 +64,7 @@ public class ProfileListener implements Listener {
     public void onQuit(PlayerQuitEvent event) {
         event.quitMessage(null);
         Player player = event.getPlayer();
+        SignInputMenu.remove(player.getUniqueId());
         Profile profile = API.getProfile(player);
         if (profile == null)
             return;
@@ -82,31 +84,9 @@ public class ProfileListener implements Listener {
         }
 
         if (!MessagesLocale.LEAVE_MESSAGE.getString().equals("NONE")) {
-            ServerUtils.broadcast(MessagesLocale.LEAVE_MESSAGE, new Replacement("<player>", player.getName()));
+            ServerUtils.broadcast(MessagesLocale.LEAVE_MESSAGE, Placeholder.unparsed("player", player.getName()));
         }
 
         ProfileService.get().removeProfile(player.getUniqueId());
-    }
-
-    @EventHandler
-    public void onInventoryClose(InventoryCloseEvent event) {
-        Player player = (Player) event.getPlayer();
-        Profile profile = API.getProfile(player);
-        if (profile == null)
-            return;
-        if (profile.hasState(ProfileState.IN_KIT_EDITOR)) {
-            Kit kit = profile.getGameData().getKitEditor();
-
-            profile.getGameData().get(kit)
-                    .setKitLoadout(Arrays.asList(player.getInventory().getContents()));
-
-            MessagesLocale.KIT_EDITOR_STOP.send(player.getUniqueId(), new Replacement("<kit>", kit.getDisplayName()));
-
-            if (profile.getGameData().getParty() == null) {
-                profile.setState(ProfileState.IN_LOBBY);
-            } else {
-                profile.setState(ProfileState.IN_PARTY);
-            }
-        }
     }
 }

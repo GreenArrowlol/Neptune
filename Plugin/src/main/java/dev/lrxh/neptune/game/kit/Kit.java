@@ -1,61 +1,63 @@
 package dev.lrxh.neptune.game.kit;
 
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.List;
-import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ThreadLocalRandom;
-
-import org.bukkit.Bukkit;
-import org.bukkit.Material;
-import org.bukkit.entity.Player;
-import org.bukkit.inventory.ItemStack;
-import org.bukkit.potion.PotionEffect;
-
 import dev.lrxh.api.arena.IArena;
 import dev.lrxh.api.kit.IKit;
 import dev.lrxh.api.kit.IKitRule;
 import dev.lrxh.neptune.API;
+import dev.lrxh.neptune.Neptune;
 import dev.lrxh.neptune.game.arena.Arena;
-import dev.lrxh.neptune.game.arena.VirtualArena;
+import dev.lrxh.neptune.game.arena.ArenaService;
 import dev.lrxh.neptune.game.kit.impl.KitRule;
 import dev.lrxh.neptune.game.match.impl.participant.Participant;
 import dev.lrxh.neptune.profile.ProfileService;
 import dev.lrxh.neptune.profile.data.GameData;
 import dev.lrxh.neptune.profile.data.KitData;
 import dev.lrxh.neptune.profile.impl.Profile;
+import dev.lrxh.neptune.providers.manager.ConfigData;
 import dev.lrxh.neptune.utils.ItemUtils;
 import dev.lrxh.neptune.utils.PlayerUtil;
 import dev.lrxh.neptune.utils.PotionEffectUtils;
+import dev.lrxh.neptune.utils.ServerUtils;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.Setter;
+import org.bukkit.Bukkit;
+import org.bukkit.Effect;
+import org.bukkit.Material;
+import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.entity.Player;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.ItemMeta;
+import org.bukkit.inventory.meta.ShieldMeta;
+import org.bukkit.potion.PotionEffect;
+
+import java.util.*;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ThreadLocalRandom;
 
 @Getter
 @Setter
 @AllArgsConstructor
-public class Kit implements IKit {
+public class Kit implements IKit, ConfigData {
     private String name;
     private String displayName;
     private List<ItemStack> items;
     private HashSet<Arena> arenas;
     private ItemStack icon;
     private HashMap<KitRule, Boolean> rules;
-    private int queue, playing, slot, kitEditorSlot;
+    private int queue, playing, slot, kitEditorSlot, leaderboardSlot;
     private double health;
     private List<PotionEffect> potionEffects;
     private double damageMultiplier;
     private double meleeDamageMultiplier;
     private double crystalDamageMultiplier;
     private double explosionDamageMultiplier;
+    private final List<String> unresolvedArenaNames = new ArrayList<>();
+    private int rounds = 1;
 
     public Kit(String name, String displayName, List<ItemStack> items, HashSet<Arena> arenas, ItemStack icon,
-               HashMap<KitRule, Boolean> rules, int slot, double health, int kitEditorSlot,
-               List<PotionEffect> potionEffects, double damageMultiplier, 
-               double meleeDamageMultiplier, double crystalDamageMultiplier, double explosionDamageMultiplier) {
+               HashMap<KitRule, Boolean> rules, int slot, double health, int kitEditorSlot, int leaderboardSlot,
+               List<PotionEffect> potionEffects, double damageMultiplier) {
         this.name = name;
         this.displayName = displayName;
         this.items = items;
@@ -67,13 +69,25 @@ public class Kit implements IKit {
         this.slot = slot;
         this.health = health;
         this.kitEditorSlot = kitEditorSlot;
+        this.leaderboardSlot = leaderboardSlot;
         this.potionEffects = potionEffects;
         this.damageMultiplier = damageMultiplier;
-        this.meleeDamageMultiplier = meleeDamageMultiplier;
-        this.crystalDamageMultiplier = crystalDamageMultiplier;
-        this.explosionDamageMultiplier = explosionDamageMultiplier;
+        this.meleeDamageMultiplier = 1.0;
+        this.crystalDamageMultiplier = 1.0;
+        this.explosionDamageMultiplier = 1.0;
 
         addToProfiles();
+    }
+
+    public Kit(String name, String displayName, List<ItemStack> items, HashSet<Arena> arenas, ItemStack icon,
+               HashMap<KitRule, Boolean> rules, int queue, int playing, int slot, int kitEditorSlot,
+               int leaderboardSlot, double health, List<PotionEffect> potionEffects, double damageMultiplier,
+               int rounds) {
+        this(name, displayName, items, arenas, icon, rules, slot, health, kitEditorSlot, leaderboardSlot,
+                potionEffects, damageMultiplier);
+        this.queue = queue;
+        this.playing = playing;
+        this.rounds = clampRounds(rounds);
     }
 
     public Kit(String name, Player player) {
@@ -88,6 +102,7 @@ public class Kit implements IKit {
         this.slot = KitService.get().kits.size() + 1;
         this.health = 20;
         this.kitEditorSlot = slot;
+        this.leaderboardSlot = slot;
         this.damageMultiplier = 1.0;
         this.meleeDamageMultiplier = 1.0;
         this.crystalDamageMultiplier = 1.0;
@@ -118,6 +133,7 @@ public class Kit implements IKit {
         this.slot = KitService.get().kits.size() + 1;
         this.health = 20;
         this.kitEditorSlot = slot;
+        this.leaderboardSlot = slot;
         this.potionEffects = new ArrayList<>();
         this.damageMultiplier = 1.0;
         this.meleeDamageMultiplier = 1.0;
@@ -127,10 +143,65 @@ public class Kit implements IKit {
         addToProfiles();
     }
 
+    public static Kit read(String name, ConfigurationSection s) {
+        ItemStack icon = ItemUtils.deserializeItem(s.getString("icon", ""));
+        List<ItemStack> items = ItemUtils.deserialize(s.getString("items", ""));
+        int slot = s.getInt("slot", KitService.get().kits.size() + 1);
+        int kitEditorSlot = s.getInt("kitEditor-slot", slot);
+        int leaderboardSlot = s.getInt("leaderboard-slot", slot);
+        double health = s.getDouble("health", 20);
+        double damageMultiplier = s.getDouble("damage-multiplier", 1.0);
+        double meleeDamageMultiplier = s.getDouble("melee-damage-multiplier", 1.0);
+        double crystalDamageMultiplier = s.getDouble("crystal-damage-multiplier", 1.0);
+        double explosionDamageMultiplier = s.getDouble("explosion-damage-multiplier", 1.0);
+
+        HashSet<Arena> arenas = new HashSet<>();
+        List<String> unresolvedArenaNames = new ArrayList<>();
+        for (String arenaName : s.getStringList("arenas")) {
+            Arena arena = ArenaService.get().getArenaByName(arenaName);
+            if (arena == null) {
+                ServerUtils.error("KitService: Arena " + arenaName + " not found for kit " + name);
+                unresolvedArenaNames.add(arenaName);
+                continue;
+            }
+            arenas.add(arena);
+        }
+
+        HashMap<KitRule, Boolean> rules = new HashMap<>();
+        for (KitRule kitRule : KitRule.values()) {
+            rules.put(kitRule, s.getBoolean(kitRule.getSaveName(), false));
+        }
+
+        List<PotionEffect> potionEffects = new ArrayList<>();
+        for (String potion : s.getStringList("potionEffects")) {
+            PotionEffect effect = PotionEffectUtils.deserialize(potion);
+            if (effect != null) potionEffects.add(effect);
+        }
+
+        int rounds = clampRounds(s.getInt("rounds", defaultRounds(s.getBoolean("bestOfThree", false))));
+
+        Kit kit = new Kit(name, s.getString("displayName", name), items, arenas, icon, rules,
+                slot, health, kitEditorSlot, leaderboardSlot, potionEffects, damageMultiplier);
+        kit.setMeleeDamageMultiplier(meleeDamageMultiplier);
+        kit.setCrystalDamageMultiplier(crystalDamageMultiplier);
+        kit.setExplosionDamageMultiplier(explosionDamageMultiplier);
+        kit.getUnresolvedArenaNames().addAll(unresolvedArenaNames);
+        kit.setRounds(rounds);
+        return kit;
+    }
+
+    private static int defaultRounds(boolean legacyBestOfThree) {
+        return legacyBestOfThree ? 3 : 1;
+    }
+
+    public static int clampRounds(int r) {
+        return Math.clamp(r, 1, 9);
+    }
+
     private HashMap<KitRule, Boolean> rules() {
         HashMap<KitRule, Boolean> rules = new HashMap<>();
         for (KitRule kitRule : KitRule.values()) {
-            rules.put(kitRule, false);
+            rules.put(kitRule, kitRule == KitRule.DAMAGE);
         }
 
         return rules;
@@ -163,6 +234,11 @@ public class Kit implements IKit {
                 arenasString.add(arena.getName());
             }
         }
+        for (String arenaName : unresolvedArenaNames) {
+            if (!arenasString.contains(arenaName)) {
+                arenasString.add(arenaName);
+            }
+        }
         return arenasString;
     }
 
@@ -176,6 +252,28 @@ public class Kit implements IKit {
             }
         }
         return potions;
+    }
+
+    @Override
+    public void write(ConfigurationSection s) {
+        s.set("displayName", displayName);
+        s.set("items", ItemUtils.serialize(items));
+        s.set("arenas", getArenasAsString());
+        s.set("potionEffects", getPotionsAsString());
+        s.set("icon", ItemUtils.serialize(icon));
+        s.set("slot", slot);
+        s.set("health", health);
+        s.set("kitEditor-slot", kitEditorSlot);
+        s.set("leaderboard-slot", leaderboardSlot);
+        s.set("damage-multiplier", damageMultiplier);
+        s.set("melee-damage-multiplier", meleeDamageMultiplier);
+        s.set("crystal-damage-multiplier", crystalDamageMultiplier);
+        s.set("explosion-damage-multiplier", explosionDamageMultiplier);
+        s.set("rounds", rounds);
+        s.set("bestOfThree", null);
+        for (Map.Entry<KitRule, Boolean> e : rules.entrySet()) {
+            s.set(e.getKey().getSaveName(), e.getValue());
+        }
     }
 
     public boolean is(KitRule kitRule) {
@@ -201,6 +299,9 @@ public class Kit implements IKit {
             playing--;
         }
     }
+    public void removePlaying(int num) {
+        playing = Math.max(0, playing - num);
+    }
 
     @Override
     public HashMap<IKitRule, Boolean> getRule() {
@@ -208,7 +309,7 @@ public class Kit implements IKit {
                 (map, entry) -> map.put(entry.getKey(), entry.getValue()), HashMap::putAll);
     }
 
-    public CompletableFuture<VirtualArena> getRandomArena() {
+    public CompletableFuture<IArena> getRandomArena() {
         List<Arena> arenas1 = new ArrayList<>();
 
         for (Arena arena : arenas) {
@@ -216,6 +317,11 @@ public class Kit implements IKit {
                 continue;
             if (!arena.isSetup() || !arena.isDoneLoading())
                 continue;
+            if (Neptune.get().isDuplicatesEnabled()) {
+                if (ArenaService.get().getFreeDuplicate(arena) == null) continue;
+            } else if (arena.isInUse()) {
+                continue;
+            }
             arenas1.add(arena);
         }
 
@@ -224,25 +330,30 @@ public class Kit implements IKit {
 
         Arena selected = arenas1.get(ThreadLocalRandom.current().nextInt(arenas1.size()));
 
-        return selected.createDuplicate().thenApply(arena -> arena);
+        return selected.acquire();
     }
 
     @Override
     public void giveLoadout(UUID playerUUID) {
+        giveLoadout(playerUUID, true);
+    }
+
+    public void giveLoadout(UUID playerUUID, boolean giveEffects) {
         Player player = Bukkit.getPlayer(playerUUID);
         if (player == null)
             return;
         Profile profile = API.getProfile(playerUUID);
         GameData gameData = profile.getGameData();
-        if (gameData.getKitData() == null || gameData.get(this) == null ||
-                gameData.get(this).getKitLoadout().isEmpty()) {
-            player.getInventory().setContents(items.toArray(new ItemStack[0]));
+        List<ItemStack> loadout = gameData.get(this).getKitLoadout();
+        if (gameData.getKitData() == null || gameData.get(this) == null || loadout.isEmpty()) {
+            player.getInventory().setContents(copyItems(items));
         } else {
-            player.getInventory().setContents(gameData.get(this).getKitLoadout().toArray(new ItemStack[0]));
+            player.getInventory().setContents(copyItems(loadout));
         }
-
-        player.addPotionEffects(potionEffects);
-
+        if (giveEffects) {
+            player.addPotionEffects(potionEffects);
+            ItemUtils.applyArmorTrim(profile, this);
+        }
         player.updateInventory();
     }
 
@@ -255,20 +366,45 @@ public class Kit implements IKit {
         if (gameData.getKitData() == null || gameData.get(this) == null ||
                 gameData.get(this).getKitLoadout().isEmpty()) {
             player.getInventory().setContents(
-                    ItemUtils.color(items.toArray(new ItemStack[0]), participant.getColor().getContentColor()));
+                    ItemUtils.color(copyItems(items), participant.getColor().getContentColor()));
         } else {
             player.getInventory()
-                    .setContents(ItemUtils.color(gameData.get(this).getKitLoadout().toArray(new ItemStack[0]),
+                    .setContents(ItemUtils.color(copyItems(gameData.get(this).getKitLoadout()),
                             participant.getColor().getContentColor()));
         }
-
-        player.addPotionEffects(potionEffects);
-
+        if (!is(KitRule.AUTO_POTIONS)) player.addPotionEffects(potionEffects);
+        ItemUtils.applyArmorTrim(profile, this);
+        for (ItemStack item : player.getInventory()) {
+            if (item == null) continue;
+            ItemMeta meta = item.getItemMeta();
+            if (meta instanceof ShieldMeta shield) {
+                shield.setPatterns(profile.getSettingData().getShieldPatternPackage().getPatterns());
+                item.setItemMeta(shield);
+            }
+        }
         player.updateInventory();
+    }
+
+    private ItemStack[] copyItems(List<ItemStack> source) {
+        return source.stream().map(item -> item == null ? null : item.clone()).toArray(ItemStack[]::new);
+    }
+
+    public void applyAutoPotions(Participant participant) {
+        if (!is(KitRule.AUTO_POTIONS) || potionEffects.isEmpty() || participant.isDead()
+                || participant.isLeft() || participant.isDisconnected()) return;
+        Player player = participant.getPlayer();
+        if (player == null || !player.isOnline()) return;
+        player.addPotionEffects(potionEffects);
+        for (PotionEffect effect : potionEffects) {
+            player.getWorld().playEffect(player.getLocation(), Effect.POTION_BREAK, effect.getType().getColor());
+        }
     }
 
     public void addPlaying() {
         playing++;
+    }
+    public void addPlaying(int num) {
+        playing += num;
     }
 
     public void delete() {

@@ -14,6 +14,8 @@ public interface IDatabase {
 
     CompletableFuture<DataDocument> getUserData(UUID playerUUID);
 
+    CompletableFuture<Void> resetAllKitLoadouts(String kitName);
+
     CompletableFuture<Void> replace(UUID playerUUID, DataDocument newDocument);
 
     CompletableFuture<Void> replace(String playerUUID, DataDocument newDocument);

@@ -9,6 +9,7 @@
 name: Java CI with Maven
 
 on:
+  workflow_dispatch: {}
   push:
     branches: [ "master" ]
   pull_request:
@@ -21,10 +22,10 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
-      - name: Set up JDK 21
+      - name: Set up JDK 25
         uses: actions/setup-java@v4
         with:
-          java-version: '21'
+          java-version: '25'
           distribution: 'temurin'
           cache: maven
       - name: Build with Maven
@@ -33,5 +34,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Plugin
-          path: ${{ github.workspace }}/Plugin/target/Neptune.jar
+          path: ${{ github.workspace }}/Plugin/target/Neptune*.jar
           if-no-files-found: error

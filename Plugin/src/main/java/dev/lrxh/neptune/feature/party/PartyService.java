@@ -23,29 +23,4 @@ public class PartyService {
     public void removeParty(Party party) {
         this.parties.remove(party.getLeader());
     }
-
-    public Party getPartyByLeader(UUID leaderUUID) {
-        return parties.get(leaderUUID);
-    }
-
-    public Party getPartyByMember(UUID memberUUID) {
-        for (Party party : parties.values()) {
-            if (party.getUsers().contains(memberUUID)) {
-                return party;
-            }
-        }
-        return null;
-    }
-
-    public int getPartyCount() {
-        return parties.size();
-    }
-
-    public int getTotalPlayersInParties() {
-        int count = 0;
-        for (Party party : parties.values()) {
-            count += party.getOnlineCount();
-        }
-        return count;
-    }
 }

@@ -1,13 +1,17 @@
 package dev.lrxh.neptune.utils;
 
 import dev.lrxh.neptune.providers.material.NMaterial;
-import dev.lrxh.neptune.providers.placeholder.PlaceholderUtil;
-import io.papermc.paper.datacomponent.DataComponentTypes;
-import io.papermc.paper.datacomponent.item.TooltipDisplay;
+import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.TextComponent;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextDecoration;
+import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
+
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
+import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.Player;
+import org.bukkit.inventory.ItemFlag;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 
@@ -24,13 +28,7 @@ public class ItemBuilder {
     }
 
     public ItemBuilder(String material) {
-        ItemStack temp;
-        try {
-            temp = new ItemStack(Objects.requireNonNullElse(Material.valueOf(material), Material.AIR));
-        } catch (IllegalArgumentException e) {
-            temp = new ItemStack(Material.BARRIER);
-        }
-        item = temp;
+        item = new ItemStack(Objects.requireNonNullElse(Material.valueOf(material), Material.AIR));
     }
 
     public ItemBuilder(String material, UUID playerUUID) {
@@ -42,19 +40,13 @@ public class ItemBuilder {
 
         Player player = Bukkit.getPlayer(playerUUID);
 
-        ItemStack temp;
         if (nMaterial != null && player != null) {
-            temp = nMaterial.getItem(player);
+            item = nMaterial.getItem(player);
         } else if (material != null) {
-            try {
-                temp = new ItemStack(Objects.requireNonNullElse(Material.valueOf(material), Material.AIR));
-            } catch (IllegalArgumentException e) {
-                temp = new ItemStack(Material.BARRIER);
-            }
+            item = new ItemStack(Objects.requireNonNullElse(Material.valueOf(material), Material.AIR));
         } else {
-            temp = new ItemStack(Material.AIR);
+            item = new ItemStack(Material.AIR);
         }
-        item = temp;
     }
 
     public ItemBuilder(ItemStack itemStack) {
@@ -74,29 +66,13 @@ public class ItemBuilder {
         return this;
     }
 
-    private void clearFlags() {
-        TooltipDisplay hideAttributes = TooltipDisplay.tooltipDisplay()
-                .addHiddenComponents(
-                        DataComponentTypes.POTION_CONTENTS,
-                        DataComponentTypes.ENCHANTMENTS,
-                        DataComponentTypes.ATTRIBUTE_MODIFIERS,
-                        DataComponentTypes.DYED_COLOR,
-                        DataComponentTypes.TRIM,
-                        DataComponentTypes.BANNER_PATTERNS,
-                        DataComponentTypes.FIREWORKS,
-                        DataComponentTypes.JUKEBOX_PLAYABLE,
-                        DataComponentTypes.UNBREAKABLE
-                ).build();
-        item.setData(DataComponentTypes.TOOLTIP_DISPLAY, hideAttributes);
-    }
-
     public ItemBuilder makeUnbreakable() {
         ItemMeta meta = item.getItemMeta();
         if (meta != null) {
             meta.setUnbreakable(true);
+            meta.addItemFlags(ItemFlag.HIDE_UNBREAKABLE);
             item.setItemMeta(meta);
         }
-        clearFlags();
         return this;
     }
 
@@ -113,21 +89,50 @@ public class ItemBuilder {
         item.setAmount(1);
     }
 
-    public ItemBuilder lore(List<String> lore) {
-        return lore(lore.toArray(new String[0]));
+    public ItemBuilder componentLore(Component lore, Player player) {
+        return componentLore(new ArrayList<>(List.of(lore)), TagResolver.empty(), player);
     }
 
-    public ItemBuilder lore(List<String> lore, Player player) {
+    public ItemBuilder componentLore(List<Component> lore, Player player) {
+        return componentLore(lore, TagResolver.empty(), player);
+    }
+
+    public ItemBuilder componentLore(List<Component> lore, TagResolver resolver, Player player) {
         ItemMeta meta = item.getItemMeta();
         if (meta != null) {
-            List<TextComponent> toSet = new ArrayList<>();
-            for (String string : PlaceholderUtil.format(lore, player)) {
-                toSet.add(CC.color(string));
+            List<Component> toSet = new ArrayList<>();
+            for (Component component : lore) {
+                toSet.add(CC.returnMessage(player, component, resolver)
+                        .decorationIfAbsent(TextDecoration.ITALIC, TextDecoration.State.FALSE)
+                        .colorIfAbsent(NamedTextColor.WHITE));
             }
             meta.lore(toSet);
             item.setItemMeta(meta);
         }
         return this;
+    }
+
+    public ItemBuilder lore(List<String> lore) {
+        return lore(lore.toArray(new String[0]));
+    }
+
+    public ItemBuilder lore(List<String> lore, TagResolver resolver, Player player) {
+        ItemMeta meta = item.getItemMeta();
+        if (meta != null) {
+            List<Component> toSet = new ArrayList<>();
+            for (String string : lore) {
+                toSet.add(CC.returnMessage(player, string, resolver)
+                        .decorationIfAbsent(TextDecoration.ITALIC, TextDecoration.State.FALSE)
+                        .colorIfAbsent(NamedTextColor.WHITE));
+            }
+            meta.lore(toSet);
+            item.setItemMeta(meta);
+        }
+        return this;
+    }
+
+    public ItemBuilder lore(List<String> lore, Player player) {
+        return lore(lore, TagResolver.empty(), player);
     }
 
     public ItemBuilder lore(String... lore) {
@@ -149,8 +154,17 @@ public class ItemBuilder {
         return this;
     }
 
+    public ItemBuilder addEnchantedGlow() {
+        ItemMeta meta = item.getItemMeta();
+        if (meta != null) {
+            meta.addEnchant(Enchantment.UNBREAKING, 1, true);
+            item.setItemMeta(meta);
+        }
+        return this;
+    }
+
     public ItemStack build() {
-        clearFlags();
+        ItemUtils.clearFlags(item);
         return item;
     }
 }

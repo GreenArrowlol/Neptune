@@ -3,11 +3,11 @@ package dev.lrxh.neptune.configs.impl;
 import dev.lrxh.neptune.configs.ConfigService;
 import dev.lrxh.neptune.configs.impl.handler.DataType;
 import dev.lrxh.neptune.configs.impl.handler.IDataAccessor;
-import dev.lrxh.neptune.providers.clickable.Replacement;
-import dev.lrxh.neptune.utils.CC;
 import dev.lrxh.neptune.utils.ConfigFile;
 import dev.lrxh.neptune.utils.PlayerUtil;
 import lombok.Getter;
+import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
+
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.Nullable;
@@ -19,24 +19,44 @@ import java.util.UUID;
 
 @Getter
 public enum MessagesLocale implements IDataAccessor {
+    CANT_DO_THIS_NOW("CANT_DO_THIS_NOW", DataType.STRING_LIST,
+            "&cYou can't do this right now!"),
+    CANT_DO_THIS_HERE("CANT_DO_THIS_HERE", DataType.STRING_LIST,
+            "&cYou can't do this here!"),
+    NO_PERMISSION("NO_PERMISSION", DataType.STRING,
+            "&cYou do not have permission to do this."),
+    MISSING_ARGUMENT("MISSING_ARGUMENT", DataType.STRING,
+            "Missing argument for: <command>"),
     MATCH_YOU("MATCH.YOU", DataType.STRING, "You"),
     MATCH_OPPONENT_TEAM("MATCH.OPPONENT_TEAM", DataType.STRING, "Opponent Team"),
     MATCH_DEATH_DISCONNECT("MATCH.DEATH.DISCONNECT", DataType.STRING_LIST, "<player> &7disconnected"),
     MATCH_DEATH_KILLED("MATCH.DEATH.KILLED", DataType.STRING_LIST, "<player> &7was killed by <killer>"),
     MATCH_DEATH_DIED("MATCH.DEATH.DIED", DataType.STRING_LIST, "<player> &7died"),
-    MATCH_DEATH_VOID("MATCH.DEATH.VOID", DataType.STRING_LIST, "<player> &7fell into the void while fighting <killer>"),
+    MATCH_DEATH_VOID("MATCH.DEATH.VOID", DataType.STRING_LIST,
+            "<player> &7fell into the void while fighting <killer>"),
     QUEUE_JOIN("QUEUE.JOIN", DataType.STRING_LIST, "&7(&bDuels&7) Joined Queue"),
+    TEAM_QUEUE_JOIN("QUEUE.TEAM-JOIN", DataType.STRING_LIST, "&7(&bDuels&7) Joined <mode> queue for <kit>"),
+    TEAM_QUEUE_INVALID("QUEUE.TEAM-INVALID", DataType.STRING_LIST, "&cThat kit cannot be queued as <size>v<size>."),
+    TEAM_MATCH_FOUND("MATCH.TEAM-FOUND", DataType.STRING_LIST, " ", "&a&lMatch Found!", " ", "&fKit: &a<kit>",
+            "&fTeammates: &a<teammates>", "&fOpponents: &c<opponents>", " "),
     QUEUE_LEAVE("QUEUE.LEAVE", DataType.STRING_LIST, "&7(&bDuels&7) Left queue"),
-    QUEUE_ACTION_BAR("QUEUE.ACTION_BAR", DataType.STRING, "&7<kit> 1v1 &8| &a<time>"),
+    QUEUE_ACTION_BAR("QUEUE.ACTION_BAR", DataType.STRING, "&7<kit> <mode> &8| &a<time>"),
     QUEUE_REPEAT("QUEUE.REPEAT.MESSAGE", DataType.STRING_LIST, "&aSearching for other players in queue..."),
     QUEUE_REPEAT_TOGGLE("QUEUE.REPEAT.TOGGLE", DataType.BOOLEAN, "true"),
+    QUEUE_NO_ARENAS("QUEUE.NO_ARENAS", DataType.STRING_LIST,
+            "&cNo arenas were found!"),
     MATCH_STARTED("MATCH.STARTED", DataType.STRING_LIST, "&aMatch Started!"),
+    BRIDGES_SCORE("MATCH.BRIDGES.SCORE", DataType.STRING_LIST, "&b<player> &7scored! &c<red>&7/&b<blue> &7(<limit>)"),
+    BRIDGES_SCORE_TITLE_HEADER("MATCH.BRIDGES.SCORE-TITLE-HEADER", DataType.STRING, "&b<player> scored!"),
+    BRIDGES_SCORE_TITLE_FOOTER("MATCH.BRIDGES.SCORE-TITLE-FOOTER", DataType.STRING, "&c<red>&7/&b<blue> &7first to <limit>"),
     ROUND_STARTED("MATCH.ROUND.STARTED", DataType.STRING_LIST, "&aRound Started!"),
     MATCH_FOUND("MATCH.FOUND", DataType.STRING_LIST, " ", "&a&lMatch Found!", " ", "&fKit: &a<kit>",
-            "&fOpponent: &a<opponent>", "&fPing: &b<opponent-ping>", "&fOpponent Elo: &a<opponent-elo>", "", " "),
+            "&fOpponent: &a<opponent>", "&fPing: &b<opponent-ping>", "&fOpponent Elo: &a<opponent-elo>", "",
+            " "),
     MATCH_STARTING("MATCH.START.TIMER", DataType.STRING_LIST, "&fMatch starting in &b<timer>&f..."),
     MATCH_STARTING_TITLE_HEADER("MATCH.STARTING.TITLE-HEADER", DataType.STRING, "&e<countdown-time>"),
-    MATCH_OUT_OF_BOUNDS_TITLE_HEADER("MATCH.OUT_OF_BOUNDS.TITLE-HEADER", DataType.STRING, "&cYOU ARE OUT OF BOUNDS!"),
+    MATCH_OUT_OF_BOUNDS_TITLE_HEADER("MATCH.OUT_OF_BOUNDS.TITLE-HEADER", DataType.STRING,
+            "&cYOU ARE OUT OF BOUNDS!"),
     MATCH_OUT_OF_BOUNDS_TITLE_FOOTER("MATCH.OUT_OF_BOUNDS.TITLE-FOOTER", DataType.STRING,
             "&cYou will start taking damage!"),
     RANKUP_TITLE_HEADER("RANKUP.TITLE-HEADER", DataType.STRING, "&b&lPROMOTED!"),
@@ -80,14 +100,24 @@ public enum MessagesLocale implements IDataAccessor {
     MATCH_RESPAWN_TIMER("MATCH.RESPAWN_TIMER", DataType.STRING_LIST, "&fRespawning in &b<timer>&f..."),
     MATCH_RESPAWNED("MATCH.RESPAWNED", DataType.STRING_LIST, "&aRespawned!"),
     MATCH_RESPAWN_TITLE_HEADER("MATCH.RESPAWN_TITLE.HEADER", DataType.STRING, "&fRespawning in &b<timer>&f..."),
-    MATCH_RESPAWN_TITLE_FOOTER("MATCH.RESPAWNED_TITLE_FOOTER", DataType.STRING, ""),
+    MATCH_RESPAWN_TITLE_FOOTER("MATCH.RESPAWN_TITLE.FOOTER", DataType.STRING, ""),
     MATCH_PLAY_AGAIN_ENABLED("MATCH.PLAY_AGAIN.ENABLED", DataType.BOOLEAN, "true"),
-    MATCH_PLAY_AGAIN("MATCH.PLAY_AGAIN.MESSAGE", DataType.STRING, "&bDo you want to play again? &a(Click here)"),
-    MATCH_PLAY_AGAIN_HOVER("MATCH.PLAY_AGAIN.HOVER", DataType.STRING, "&aClick to play again!"),
+    MATCH_PLAY_AGAIN("MATCH.PLAY_AGAIN.MESSAGE", DataType.STRING, "&bDo you want to play again? <play-again><hover:show_text:'&aClick to play again!'><green>(Click here)</hover></play-again>"),
     MATCH_COMBO_MESSAGE_ENABLE("MATCH.COMBO_MESSAGE.ENABLE", DataType.BOOLEAN, "true"),
     MATCH_COMBO_MESSAGE_5("MATCH.COMBO_MESSAGE.5COMBO", DataType.STRING_LIST, "&a5 COMBO!"),
     MATCH_COMBO_MESSAGE_10("MATCH.COMBO_MESSAGE.10COMBO", DataType.STRING_LIST, "&e10 COMBO!"),
     MATCH_COMBO_MESSAGE_20("MATCH.COMBO_MESSAGE.20COMBO", DataType.STRING_LIST, "&c!!!20 COMBO!!!"),
+    MATCH_BED_STATUS_NOT_BROKEN("MATCH.BED_STATUS.NOT_BROKEN", DataType.STRING, "&a✔"),
+    MATCH_BED_STATUS_BROKEN("MATCH.BED_STATUS.BROKEN", DataType.STRING, "&c<members-left>"),
+    MATCH_BOXING_COMBO_PLACEHOLDER("MATCH.COMBO_PLACEHOLDER", DataType.STRING, "&e(<combo> Combo)"),
+    MATCH_BOXING_COMBO_NO_COMBO_PLACEHOLDER("MATCH.COMBO_NO_COMBO_PLACEHOLDER", DataType.STRING, ""),
+    MATCH_BOXING_HIT_DIFFERENCE_HIGHER("MATCH.HIT_DIFFERENCE_PLACEHOLDER.HIGHER", DataType.STRING,
+            "&a(<hit-difference> Hits)"),
+    MATCH_BOXING_HIT_DIFFERENCE_EQUAL("MATCH.HIT_DIFFERENCE_PLACEHOLDER.EQUAL", DataType.STRING,
+            "&e(<hit-difference> Hits)"),
+    MATCH_BOXING_HIT_DIFFERENCE_LOWER("MATCH.HIT_DIFFERENCE_PLACEHOLDER.LOWER", DataType.STRING,
+            "&c(<hit-difference> Hits)"),
+    MATCH_BUILD_LIMIT("MATCH.BUILD_LIMIT", DataType.STRING_LIST, "&cYou have reached the build limit!"),
     KIT_EDITOR_START("KIT_EDITOR.START", "This is sent when the player starts editing a kit.", DataType.STRING_LIST,
             "&bOpen your Inventory to edit layout!",
             "&bYou can use &f/kiteditor reset <kit> &bto reset the kit!"),
@@ -103,7 +133,7 @@ public enum MessagesLocale implements IDataAccessor {
             "&fArena: &a<arena>",
             "&fRounds: &b<rounds>",
             " ",
-            "<accept> <deny>"),
+            "<accept><hover:show_text:'&aClick to accept duel request'>&a&l(ACCEPT)</hover></accept> <deny><hover:show_text:'&cClick to deny duel request'>&a&l(DENY)</hover></deny>"),
     DUEL_REQUEST_SENDER("DUEL.SENDER", DataType.STRING_LIST, " ",
             "&bDuel Request Sent",
             " ",
@@ -114,10 +144,6 @@ public enum MessagesLocale implements IDataAccessor {
             " "),
     DUEL_DENY_SENDER("DUEL.SENDER_DENY", DataType.STRING_LIST, "&cDuel Denied."),
     DUEL_DENY_RECEIVER("DUEL.RECEIVER_DENY", DataType.STRING_LIST, "&cYour duel to &c<player> &cwas denied."),
-    DUEL_ACCEPT("DUEL.ACCEPT", DataType.STRING, "&a&l(ACCEPT)"),
-    DUEL_ACCEPT_HOVER("DUEL.ACCEPT_HOVER", DataType.STRING, "&aClick to accept duel request"),
-    DUEL_DENY("DUEL.DENY", DataType.STRING, "&c&l(DENY)"),
-    DUEL_DENY_HOVER("DUEL.DENY_HOVER", DataType.STRING, "&cClick to deny duel request"),
     DUEL_ALREADY_SENT("DUEL.ALREADY_SENT", DataType.STRING, "&cYou have already sent <player> a duel request."),
     DUEL_EXPIRED("DUEL.EXPIRED", DataType.STRING_LIST, "&cYour duel request to <player> has expired."),
     DUEL_NOT_ONLINE("DUEL.NOT_ONLINE", DataType.STRING_LIST, "&cPlayer isn't online!"),
@@ -134,15 +160,11 @@ public enum MessagesLocale implements IDataAccessor {
             "&e&lRematch Request",
             "&eYou have received a rematch request from &a<sender>&e.",
             " ",
-            "<accept> <deny>"),
+            "<accept><hover:show_text:'&aClick to accept rematch request'>&a&l(ACCEPT)</hover></accept> <deny><hover:show_text:'&cClick to deny rematch request'>&a&l(DENY)</hover></deny>"),
     REMATCH_REQUEST_SENDER("REMATCH.SENDER", DataType.STRING_LIST, " ",
             "&e&lRematch Request Sent",
             "&eYou have sent a rematch request to &a<receiver>&e.",
             " "),
-    REMATCH_ACCEPT("REMATCH.ACCEPT", DataType.STRING, "&a&l(ACCEPT)"),
-    REMATCH_ACCEPT_HOVER("REMATCH.ACCEPT_HOVER", DataType.STRING, "&aClick to accept rematch request"),
-    REMATCH_DENY("REMATCH.DENY", DataType.STRING, "&c&l(DENY)"),
-    REMATCH_DENY_HOVER("REMATCH.DENY_HOVER", DataType.STRING, "&cClick to deny rematch request"),
     REMATCH_EXPIRED("REMATCH.EXPIRED", DataType.STRING_LIST, "&cYour rematch request to <player> has expired."),
     SPECTATE_START("MATCH.SPECTATE.START", DataType.STRING_LIST, "&b<player> &fstarted spectating match."),
     MATCH_FORFEIT("MATCH.FORFEIT", DataType.STRING_LIST, "&cSomeone rage quit"),
@@ -159,15 +181,18 @@ public enum MessagesLocale implements IDataAccessor {
             "&cYou can't spectate while in a match!"),
     SPECTATE_TARGET_NOT_IN_MATCH("MATCH.SPECTATE.TARGET_NOT_IN_MATCH", DataType.STRING_LIST,
             "&cPlayer isn't in a match!"),
-    SPECTATE_STARTED("MATCH.SPECTATE.START", DataType.STRING_LIST,
+    SPECTATE_STARTED("MATCH.SPECTATE.STARTED", DataType.STRING_LIST,
             "&bYou are now spectating &f<player>&b."),
     SPECTATE_STARTED_SILENT("MATCH.SPECTATE.START.SILENT", DataType.STRING_LIST,
             "&bYou silently started spectating &f<player>&b."),
     ERROR_MESSAGE("ERROR_MESSAGE", DataType.STRING, "&c<error>"),
+    CUSTOM_TRIM_SELECTED("CUSTOM_TRIM.SELECTED", DataType.STRING_LIST, "&aCustom trim selected."),
     JOIN_MESSAGE("JOIN_MESSAGE", DataType.STRING, "&8[&a+&8] &7<player> &7joined"),
     LEAVE_MESSAGE("LEAVE_MESSAGE", DataType.STRING, "&8[&c-&8] &7<player> &7left"),
     PARTY_CREATE("PARTY.CREATE", DataType.STRING_LIST, "&aCreated party!"),
-    PARTY_DISBANDED("PARTY.DISABLED", DataType.STRING_LIST, "&cParty has been disbanded."),
+    PARTY_DISBANDED("PARTY.DISBANDED", DataType.STRING_LIST, "&cParty has been disbanded."),
+    PARTY_INVITE_CONFIRM("PARTY.INVITE.CONFIRM", DataType.STRING_LIST,
+            "&bRight click &f<player> again to send a party invite."),
     PARTY_INVITED("PARTY.INVITED", DataType.STRING_LIST, "&f<player> &bhas been invited to the party!"),
     PARTY_NOT_IN("PARTY.NOT_IN", DataType.STRING_LIST, "&cYou are not in a party."),
     PARTY_NOT_IN_PARTY("PARTY.NOT_IN_PARTY", DataType.STRING_LIST, "&c<player> isn't in a party."),
@@ -175,12 +200,12 @@ public enum MessagesLocale implements IDataAccessor {
     PARTY_PRIVATE("PARTY.PRIVATE", DataType.STRING_LIST, "&cThis party is private."),
     PARTY_NOT_IN_SAME_PARTY("PARTY.NOT_IN_SAME_PARTY", DataType.STRING_LIST, "&c<player> isn't in your party."),
     PARTY_JOINED("PARTY.JOINED", DataType.STRING_LIST, "&f<player> &bjoined the party!"),
+    PARTY_JOINED_FROM_ADVERTISEMENT("PARTY.JOINED_FROM_ADVERTISEMENT", DataType.STRING_LIST,
+            "&f<player> &bjoined the party from the advertisement!"),
     PARTY_INVITATION("PARTY.INVITATION", DataType.STRING_LIST,
-            "&bYou have been invited to &f<leader>'s &bparty <accept>"),
+            "&bYou have been invited to &f<leader>&b's party <accept><hover:show_text:'Click to join party'><green>(ACCEPT)</hover></accept>"),
     PARTY_INVITE_OWN("PARTY.INVITE_OWN", DataType.STRING_LIST, "&cYou can't invite yourself to the party."),
     PARTY_TRANSFER_OWN("PARTY.TRANSFER", DataType.STRING_LIST, "&cYou can't transfer a party to yourself."),
-    PARTY_ACCEPT("PARTY.ACCEPT", DataType.STRING, "&a&l(ACCEPT)"),
-    PARTY_ACCEPT_HOVER("PARTY.ACCEPT_HOVER", DataType.STRING, "&aClick to accept party request"),
     PARTY_NO_PERMISSION("PARTY.NO_PERMISSION", DataType.STRING_LIST, "&cYou do not have permission to do this."),
     PARTY_DISABLED("PARTY.DISABLED", DataType.STRING_LIST, "&c<player> has party requests disabled!"),
     PARTY_ALREADY_IN("PARTY.ALREADY_IN", DataType.STRING_LIST, "&cYou are already in a party."),
@@ -189,12 +214,13 @@ public enum MessagesLocale implements IDataAccessor {
     PARTY_TRANSFER("PARTY.TRANSFER.MEMBERS", DataType.STRING_LIST,
             "&f<leader> &btransferred the party to &f<target>&b."),
     PARTY_ADVERTISE_MESSAGE("PARTY.ADVERTISE.MESSAGE", DataType.STRING_LIST,
-            "&f<leader> &6wants you in their party! <join>"),
-    PARTY_ADVERTISE_JOIN("PARTY.ADVERTISE.JOIN", DataType.STRING, "&a(Join)"),
-    PARTY_ADVERTISE_JOIN_HOVER("PARTY.ADVERTISE.JOIN_HOVER", DataType.STRING, "&aClick to join &f<leader>&a's party."),
+            "&d&l[AD] &r&f<leader> &6wants you in their party! <join><hover:show_text:'&aClick to join their party'>&a(JOIN)</hover></join>"),
     PARTY_KICK("PARTY.KICK", DataType.STRING_LIST, "&f<player> &bhas been kicked from the party."),
     PARTY_CANNOT_CREATE("PARTY.CANNOT_CREATE", DataType.STRING_LIST, "&cYou can only create a party while in lobby!"),
+    PARTY_CANNOT_JOIN("PARTY.CANNOT_JOIN", DataType.STRING_LIST, "&cYou can only join a party while in lobby!"),
     PARTY_LEFT("PARTY.LEFT", DataType.STRING_LIST, "&f<player> &bhas left the party."),
+    PARTY_PRIVACY_OPEN("PARTY.PRIVACY.OPEN", DataType.STRING, "Open"),
+    PARTY_PRIVACY_CLOSED("PARTY.PRIVACY.CLOSED", DataType.STRING, "Closed"),
     PARTY_INFO("PARTY.INFO", DataType.STRING_LIST,
             " ",
             "&7&m------------------------------------------------",
@@ -210,39 +236,34 @@ public enum MessagesLocale implements IDataAccessor {
     PARTY_HELP("PARTY.HELP", "Message sent on /party help", DataType.STRING_LIST,
             "&bParty Help",
             " ",
-            "&b/party create &7- Create a new party",
-            "&b/party invite <player> &7- Invite a player",
-            "&b/party disband &7- Disband the party",
-            "&b/party leave &7- Leave your party",
-            "&b/party kick <player> &7- Kick a member",
-            "&b/party join <player> &7- Join an open party",
-            "&b/party transfer <player> &7- Transfer leadership",
-            "&b/party info &7- View party information",
-            "&b/party chat <message> &7- Send party message",
-            "&b/party open &7- Open party for public join",
-            "&b/party close &7- Close party from public join",
-            "&b/party event &7- Start party event (FFA/Split)",
-            "&b/party duel <player> &7- Duel another party",
-            "&b/party toggleduels &7- Toggle duel requests",
-            "&b/party parties &7- View other parties",
-            "&b/party advertise &7- Advertise your party",
+            "&b/party create",
+            "&b/party invite <player>",
+            "&b/party disband",
+            "&b/party leave",
+            "&b/party kick <player>",
+            "&b/party join <player>",
+            "&b/party transfer <player>",
+            "&b/party info",
+            "&b/party open",
+            "&b/party close",
+            "&b/party toggleduels",
+            "&b/party duel <player>",
+            "&b/party parties",
+            "&b/party event",
+            "&b/party advertise",
+            "&b/party chat <message>",
+            "&b/pc <message>",
+            "&b/pc &7(toggle party chat)",
             " "),
     PARTY_EXPIRED("PARTY.EXPIRED", DataType.STRING_LIST, "&cYour party request to &c<player> &chas expired."),
-    PARTY_CHAT_FORMAT("PARTY.CHAT.FORMAT", DataType.STRING, "&9Party &8» &f<player>&7: &f<message>"),
-    PARTY_NOW_OPEN("PARTY.NOW_OPEN", DataType.STRING_LIST, "&aParty is now open! Players can join without invite."),
-    PARTY_NOW_CLOSED("PARTY.NOW_CLOSED", DataType.STRING_LIST, "&cParty is now closed. Invite required to join."),
-    PARTY_LEAVE("PARTY.LEAVE", DataType.STRING_LIST, "&f<player> &bhas left the party."),
+    PARTY_CHAT_FORMAT("PARTY.CHAT_FORMAT", DataType.STRING, "&9[Party] &f<player>: &7<message>"),
+    PARTY_CHAT_NOT_IN_PARTY("PARTY.CHAT_NOT_IN_PARTY", DataType.STRING_LIST, "&cYou are not in a party."),
+    PARTY_CHAT_TOGGLE_ON("PARTY.CHAT_TOGGLE_ON", DataType.STRING_LIST, "&aParty chat enabled. &7Your messages will be sent to party chat."),
+    PARTY_CHAT_TOGGLE_OFF("PARTY.CHAT_TOGGLE_OFF", DataType.STRING_LIST, "&cParty chat disabled. &7Your messages will be sent to public chat."),
+    PARTY_NOW_OPEN("PARTY.NOW_OPEN", DataType.STRING_LIST, "&aParty is now open! Players can join without an invite."),
+    PARTY_NOW_CLOSED("PARTY.NOW_CLOSED", DataType.STRING_LIST, "&cParty is now closed. An invite is required to join."),
     PARTY_DUELS_ENABLED("PARTY.DUELS.ENABLED", DataType.STRING_LIST, "&aParty duel requests are now enabled!"),
     PARTY_DUELS_DISABLED("PARTY.DUELS.DISABLED", DataType.STRING_LIST, "&cParty duel requests are now disabled!"),
-    PARTY_DUEL_REQUEST_SENT("PARTY.DUEL.REQUEST_SENT", DataType.STRING_LIST, "&aDuel request sent to &f<party>&a's party! &7(&f<kit>&7)"),
-    PARTY_DUEL_REQUEST_RECEIVED("PARTY.DUEL.REQUEST_RECEIVED", DataType.STRING_LIST,
-            "&f<party>&a's party wants to duel! &7(&f<kit>&7) <accept>"),
-    PARTY_DUEL_ACCEPT_BUTTON("PARTY.DUEL.ACCEPT_BUTTON", DataType.STRING, "&a&l(ACCEPT)"),
-    PARTY_DUEL_ACCEPT_HOVER("PARTY.DUEL.ACCEPT_HOVER", DataType.STRING, "&aClick to accept party duel request"),
-    PARTY_DUEL_EXPIRED("PARTY.DUEL.EXPIRED", DataType.STRING_LIST, "&cYour party duel request to &f<party>&c has expired."),
-    PARTY_DUEL_CANNOT_START("PARTY.DUEL.CANNOT_START", DataType.STRING_LIST, "&cCannot start the party duel. Some members are busy."),
-    PARTY_SPLIT_STARTED("PARTY.SPLIT.STARTED", DataType.STRING_LIST, "&aParty split match started! Good luck!"),
-    PARTY_FFA_STARTED("PARTY.FFA.STARTED", DataType.STRING_LIST, "&aParty FFA match started! Last one standing wins!"),
     START_FOLLOW("FOLLOW.STARTED", DataType.STRING_LIST, "&bStarted following &f<player>"),
     STOP_FOLLOWING("FOLLOW.STOPPED", DataType.STRING_LIST, "&cStopped following <player>"),
     NOT_ONLINE("NOT_ONLINE", DataType.STRING_LIST, "&c<player> isn't online!"),
@@ -264,7 +285,55 @@ public enum MessagesLocale implements IDataAccessor {
     FFA_KILLSTREAK_ANNOUNCE_ENABLED("FFA.KILLSTREAK_ANNOUNCE.ENABLED", DataType.BOOLEAN, "false"),
     IN_MATCH_BLOCKED_COMMAND_MESSAGE("IN_MATCH_BLOCKED_COMMAND", DataType.STRING_LIST, "&cThis command is blocked while in a match!"),
     FFA_KILLSTREAK_ANNOUNCE_MESSAGE("FFA.KILLSTREAK_ANNOUNCE.MESSAGE", DataType.STRING_LIST,
-            " ", "&b<player> &fis now on a &b&l<killstreak> KILLSTREAK!", " ");
+            " ", "&b<player> &fis now on a &b&l<killstreak> KILLSTREAK!", " "),
+
+    CUSTOM_KIT_NO_PERMISSION("CUSTOM_KIT.NO_PERMISSION", DataType.STRING_LIST, "&cYou don't have permission to create custom kits."),
+    CUSTOM_KIT_MAX("CUSTOM_KIT.MAX", DataType.STRING_LIST, "&cYou reached the max amount of custom kits."),
+    CUSTOM_KIT_NO_KITS("CUSTOM_KIT.NO_KITS", DataType.STRING_LIST, "&cYou don't have any custom kits yet."),
+    CUSTOM_KIT_CREATE_PROMPT("CUSTOM_KIT.CREATE_PROMPT", DataType.STRING_LIST, "&aType a name for your kit in chat (or 'cancel')."),
+    CUSTOM_KIT_CREATE_FAIL("CUSTOM_KIT.CREATE_FAIL", DataType.STRING_LIST, "&cCouldn't create kit (duplicate name or limit reached)."),
+    CUSTOM_KIT_CREATED("CUSTOM_KIT.CREATED", DataType.STRING_LIST, "&aCreated custom kit &b<kit>&a."),
+    CUSTOM_KIT_DELETE_CONFIRM("CUSTOM_KIT.DELETE_CONFIRM", DataType.STRING_LIST, "&cShift-click to confirm deletion."),
+    CUSTOM_KIT_DELETED("CUSTOM_KIT.DELETED", DataType.STRING_LIST, "&aDeleted kit."),
+    CUSTOM_KIT_HEALTH_PROMPT("CUSTOM_KIT.HEALTH_PROMPT", DataType.STRING_LIST, "&aType the health value in chat (1-40, or 'cancel')."),
+    CUSTOM_KIT_HEALTH_RANGE("CUSTOM_KIT.HEALTH_RANGE", DataType.STRING_LIST, "&cHealth must be between 1 and 40."),
+    CUSTOM_KIT_HEALTH_INVALID("CUSTOM_KIT.HEALTH_INVALID", DataType.STRING_LIST, "&cInvalid number."),
+    CUSTOM_KIT_HEALTH_SET("CUSTOM_KIT.HEALTH_SET", DataType.STRING_LIST, "&aSet health to <health>."),
+    CUSTOM_KIT_CANCELLED("CUSTOM_KIT.CANCELLED", DataType.STRING_LIST, "&cCancelled."),
+    CUSTOM_KIT_CANT_ENCHANT("CUSTOM_KIT.CANT_ENCHANT", DataType.STRING_LIST, "&cThis item can't be enchanted."),
+    CUSTOM_KIT_CANT_STACK("CUSTOM_KIT.CANT_STACK", DataType.STRING_LIST, "&cThis item can't be stacked."),
+    CUSTOM_KIT_ENCHANT_APPLIED("CUSTOM_KIT.ENCHANT_APPLIED", DataType.STRING_LIST, "&aApplied <enchant> <level>."),
+    CUSTOM_KIT_NOT_LOBBY("CUSTOM_KIT.NOT_LOBBY", DataType.STRING_LIST, "&cYou can only use this in the lobby."),
+    CUSTOM_KIT_CANT_HOST("CUSTOM_KIT.CANT_HOST", DataType.STRING_LIST, "&cYou can't host a kit right now."),
+    CUSTOM_KIT_HOST_NEED_ARENA("CUSTOM_KIT.HOST_NEED_ARENA", DataType.STRING_LIST, "&cSelect at least one arena for this kit first."),
+    CUSTOM_KIT_UNAVAILABLE("CUSTOM_KIT.UNAVAILABLE", DataType.STRING_LIST, "&cThat kit is no longer available."),
+    CUSTOM_KIT_JOIN_OWN("CUSTOM_KIT.JOIN_OWN", DataType.STRING_LIST, "&cYou can't join your own kit."),
+    CUSTOM_KIT_JOIN_CANT("CUSTOM_KIT.JOIN_CANT", DataType.STRING_LIST, "&cYou can't join a match right now."),
+    CUSTOM_KIT_HOST_UNAVAILABLE("CUSTOM_KIT.HOST_UNAVAILABLE", DataType.STRING_LIST, "&cThe host is no longer available."),
+    CUSTOM_KIT_NO_ARENA("CUSTOM_KIT.NO_ARENA", DataType.STRING_LIST, "&cNo arena available for that kit."),
+    CUSTOM_KIT_HOST_NO_ARENA("CUSTOM_KIT.HOST_NO_ARENA", DataType.STRING_LIST, "&cYour hosted match couldn't start: no arena available."),
+    EVENT_ALREADY_ACTIVE("EVENT.ALREADY_ACTIVE", DataType.STRING_LIST, "&cAn event is already ongoing!"),
+    EVENT_COOLDOWN("EVENT.COOLDOWN", DataType.STRING_LIST, "&cYou must wait &e<time>s &cbefore starting another event."),
+    EVENT_ANNOUNCE("EVENT.ANNOUNCE", DataType.STRING_LIST, "&7(&bEvent&7) &f<type> &7is starting! <join>&a[Click here to join!]</join>"),
+    EVENT_JOIN("EVENT.JOIN", DataType.STRING_LIST, "&7(&bEvent&7) &aYou joined the &f<type> &aevent!"),
+    EVENT_ALREADY_JOINED("EVENT.ALREADY_JOINED", DataType.STRING_LIST, "&cYou already joined this event!"),
+    EVENT_NOT_ACTIVE("EVENT.NOT_ACTIVE", DataType.STRING_LIST, "&cThere is no active event right now."),
+    EVENT_STARTED("EVENT.STARTED", DataType.STRING_LIST, "&7(&bEvent&7) &fEvent has started with &b<players> &fplayers!"),
+    EVENT_ENDED("EVENT.ENDED", DataType.STRING_LIST, "&7(&bEvent&7) &fThe event has ended!"),
+    EVENT_WINNER("EVENT.WINNER", DataType.STRING_LIST, "&7(&bEvent&7) &f<winner> &awon the &f<type> &aevent!"),
+    EVENT_FULL("EVENT.FULL", DataType.STRING_LIST, "&cThe event is full!"),
+    EVENT_CANCELLED("EVENT.CANCELLED", DataType.STRING_LIST, "&cThe event was cancelled due to not enough players."),
+    EVENT_ROUND_RESULT("EVENT.ROUND_RESULT", DataType.STRING_LIST, "&7(&bEvent&7) &f<winner> &7defeated &f<loser> &7in round &b<round>!"),
+    EVENT_INFO_MESSAGE("EVENT.INFO_MESSAGE", DataType.STRING_LIST,
+            "&f&lEvent Info",
+            " ",
+            "&fType: &b<type>",
+            "&fKit: &b<kit>",
+            "&fPlayers: &b<players>",
+            "&fRound: &b<round>",
+            "&fState: &7<state>"),
+    EVENT_ACTION_BAR("EVENT.ACTION_BAR", DataType.STRING, "&f<type> &7| &aStarting in &b<time>s &7| &fPlayers: &b<players>"),
+    EVENT_FORCE_START_NOT_OWNER("EVENT.FORCE_START_NOT_OWNER", DataType.STRING_LIST, "&cOnly the player who started the event can force-start it.");
 
     private final String path;
     private final String comment;
@@ -295,35 +364,59 @@ public enum MessagesLocale implements IDataAccessor {
         return "Replace with NONE to disable";
     }
 
-    public void send(Player player, Replacement... replacements) {
+    public void send(Player player, TagResolver resolver) {
+        if (player == null) return;
         final UUID playerUUID = player.getUniqueId();
         if (dataType.equals(DataType.STRING_LIST)) {
             for (String message : getStringList()) {
                 if (message.equals("NONE"))
                     continue;
-                PlayerUtil.sendMessage(playerUUID, CC.returnMessage(player, message, replacements));
+                PlayerUtil.sendMessage(playerUUID, message, resolver);
             }
         } else if (dataType.equals(DataType.STRING)) {
             if (getString().equals("NONE"))
                 return;
-            PlayerUtil.sendMessage(playerUUID, CC.returnMessage(player, getString(), replacements));
+            PlayerUtil.sendMessage(playerUUID, getString(), resolver);
         }
     }
 
-    public void send(UUID playerUUID, Replacement... replacements) {
+    public void send(Player player) {
+        send(player, TagResolver.empty());
+    }
+
+    public void send(UUID playerUUID) {
         Player player = Bukkit.getPlayer(playerUUID);
-        if (player == null)
-            return;
-        if (dataType.equals(DataType.STRING_LIST)) {
-            for (String message : getStringList()) {
-                if (message.equals("NONE"))
-                    continue;
-                PlayerUtil.sendMessage(playerUUID, CC.returnMessage(player, message, replacements));
-            }
-        } else if (dataType.equals(DataType.STRING)) {
-            if (getString().equals("NONE"))
-                return;
-            PlayerUtil.sendMessage(playerUUID, CC.returnMessage(player, getString(), replacements));
-        }
+        send(player, TagResolver.empty());
+    }
+
+    public void send(UUID playerUUID, TagResolver resolver) {
+        Player player = Bukkit.getPlayer(playerUUID);
+        send(player, resolver);
+    }
+
+    public void update() {
+        DUEL_REQUEST_RECEIVER.set(
+                DUEL_REQUEST_RECEIVER.getStringList().stream().map(
+                        str -> str.replace("<hover:show_text:'&aClick to accept duel request'><click:run_command:'/duel accept-uuid <uuid>'>&a&l(ACCEPT)</click></hover>", "<accept><hover:show_text:'&aClick to accept duel request'>&a&l(ACCEPT)</hover></accept>")
+                                .replace("<hover:show_text:'&cClick to deny duel request'><click:run_command:'/duel deny-uuid <uuid>'>&a&l(DENY)</click></hover>", "<deny><hover:show_text:'&cClick to deny duel request'>&a&l(DENY)</hover></deny>")
+                ).toList()
+        );
+        REMATCH_REQUEST_RECEIVER.set(
+                REMATCH_REQUEST_RECEIVER.getStringList().stream().map(
+                        str -> str.replace("<hover:show_text:'&aClick to accept rematch request'><click:run_command:'/duel accept-uuid <uuid>'>&a&l(ACCEPT)</click></hover>", "<accept><hover:show_text:'&aClick to accept rematch request'>&a&l(ACCEPT)</hover></accept>")
+                                .replace("<hover:show_text:'&cClick to deny rematch request'><click:run_command:'/duel deny-uuid <uuid>'>&a&l(DENY)</click></hover>", "<deny><hover:show_text:'&cClick to deny rematch request'>&a&l(DENY)</hover></deny>")
+                ).toList()
+        );
+        PARTY_ADVERTISE_MESSAGE.set(
+                PARTY_ADVERTISE_MESSAGE.getStringList().stream().map(
+                        str -> str.replace("<click:run_command:'/party joinad <leader>'><hover:show_text:'&aClick to join their party'>&a(JOIN)</hover></click>", "<join><hover:show_text:'&aClick to join their party'>&a(JOIN)</hover></join>")
+                ).toList()
+        );
+        PARTY_INVITATION.set(
+                PARTY_INVITATION.getStringList().stream().map(
+                        str -> str.replace("<click:run_command:'/party accept <leader>'><hover:show_text:'Click to join party'><green>(ACCEPT)</hover></click>", "<accept><hover:show_text:'Click to join party'><green>(ACCEPT)</hover></accept>")
+                ).toList()
+        );
+        getConfigFile().save();
     }
 }

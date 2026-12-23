@@ -1,37 +1,22 @@
 package dev.lrxh.neptune.game.arena;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Random;
-import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
-
-import org.bukkit.Difficulty;
-import org.bukkit.GameRule;
-import org.bukkit.Location;
-import org.bukkit.Material;
-import org.bukkit.World;
-import org.bukkit.WorldCreator;
-import org.bukkit.WorldType;
-import org.bukkit.block.Biome;
-import org.bukkit.generator.BiomeProvider;
-import org.bukkit.generator.ChunkGenerator;
-import org.bukkit.generator.WorldInfo;
-import org.jetbrains.annotations.NotNull;
-
-import com.google.common.collect.Lists;
-
 import dev.lrxh.api.arena.IArena;
-import dev.lrxh.blockChanger.BlockChanger;
-import dev.lrxh.blockChanger.snapshot.CuboidSnapshot;
 import dev.lrxh.neptune.Neptune;
 import dev.lrxh.neptune.game.kit.KitService;
+import dev.lrxh.neptune.providers.manager.ConfigData;
+import dev.lrxh.neptune.utils.LocationUtil;
 import lombok.Getter;
 import lombok.Setter;
+import org.bukkit.*;
+import org.bukkit.configuration.ConfigurationSection;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
 
 @Getter
 @Setter
-public class Arena implements IArena {
+public class Arena implements IArena, ConfigData {
     private String name;
     private String displayName;
     private Location redSpawn;
@@ -41,60 +26,125 @@ public class Arena implements IArena {
     private Location min;
     private Location max;
     private double buildLimit;
+    private long time;
     private List<Material> whitelistedBlocks;
-    private CuboidSnapshot snapshot;
+    private Object faweClipboard;
     private Arena owner;
     private boolean doneLoading;
+    private boolean inUse;
+    private boolean allowedInCustomKit;
+    private String redSpawnRaw;
+    private String blueSpawnRaw;
+    private String minRaw;
+    private String maxRaw;
 
-    public Arena(String name, String displayName, Location redSpawn, Location blueSpawn, boolean enabled, int deathY) {
+    public Arena(String name, String displayName, Location redSpawn, Location blueSpawn, boolean enabled, int deathY, long time) {
         this.name = name;
         this.displayName = displayName;
         this.redSpawn = redSpawn;
         this.blueSpawn = blueSpawn;
         this.enabled = enabled;
         this.deathY = deathY;
+        this.time = time;
 
         this.buildLimit = 0;
         this.whitelistedBlocks = new ArrayList<>();
         this.doneLoading = true;
+        this.allowedInCustomKit = true;
     }
 
     public Arena(String name, String displayName, Location redSpawn, Location blueSpawn,
                  Location min, Location max, double buildLimit, boolean enabled,
-                 List<Material> whitelistedBlocks, int deathY) {
+                 List<Material> whitelistedBlocks, int deathY, long time) {
 
-        this(name, displayName, redSpawn, blueSpawn, enabled, deathY);
+        this(name, displayName, redSpawn, blueSpawn, enabled, deathY, time);
         this.min = min;
         this.max = max;
         this.buildLimit = buildLimit;
         this.whitelistedBlocks = (whitelistedBlocks != null ? whitelistedBlocks : new ArrayList<>());
 
-        if (min != null && max != null) {
-            this.doneLoading = false;
-            CuboidSnapshot.create(min, max).thenAccept(cuboidSnapshot -> {
-                this.snapshot = cuboidSnapshot;
-                this.doneLoading = true;
-            });
-        }
-
+        capture();
     }
 
-    public Arena(String name, String displayName, Location redSpawn, Location blueSpawn,
-                 Location min, Location max, double buildLimit, boolean enabled,
-                 List<Material> whitelistedBlocks, int deathY, CuboidSnapshot snapshot, Arena owner) {
+    Arena(String name, String displayName, Location redSpawn, Location blueSpawn,
+          Location min, Location max, double buildLimit, boolean enabled,
+          List<Material> whitelistedBlocks, int deathY, long time, Arena owner) {
 
-        this(name, displayName, redSpawn, blueSpawn, min, max, buildLimit, enabled, whitelistedBlocks, deathY);
-        this.snapshot = snapshot;
+        this(name, displayName, redSpawn, blueSpawn, enabled, deathY, time);
+        this.min = min;
+        this.max = max;
+        this.buildLimit = buildLimit;
+        this.whitelistedBlocks = (whitelistedBlocks != null ? whitelistedBlocks : new ArrayList<>());
         this.owner = owner;
-        this.doneLoading = (snapshot != null);
+        this.doneLoading = true;
     }
 
-    public Arena(String name) {
-        this(name, name, null, null, false, -68321);
+    public Arena(String name, long time) {
+        this(name, name, null, null, false, -68321, time);
         this.min = null;
         this.max = null;
         this.buildLimit = 68321;
         this.whitelistedBlocks = new ArrayList<>();
+    }
+
+    public static Arena read(String name, ConfigurationSection s) {
+        if (!s.contains("displayName")) return null;
+        List<Material> blocks = new ArrayList<>();
+        for (String n : s.getStringList("whitelistedBlocks")) {
+            Material m = Material.getMaterial(n);
+            if (m != null) blocks.add(m);
+        }
+        String redSpawn = s.getString("redSpawn", "");
+        String blueSpawn = s.getString("blueSpawn", "");
+        String min = s.getString("min", "");
+        String max = s.getString("max", "");
+        Arena arena = new Arena(name, s.getString("displayName"),
+                LocationUtil.deserialize(redSpawn),
+                LocationUtil.deserialize(blueSpawn),
+                LocationUtil.deserialize(min),
+                LocationUtil.deserialize(max),
+                s.getDouble("limit"), s.getBoolean("enabled"),
+                blocks, s.getInt("deathY", -68321), s.getLong("time"));
+        arena.setAllowedInCustomKit(s.getBoolean("allowedInCustomKit", true));
+        arena.redSpawnRaw = redSpawn;
+        arena.blueSpawnRaw = blueSpawn;
+        arena.minRaw = min;
+        arena.maxRaw = max;
+        return arena;
+    }
+
+    @Override
+    public double getBuildLimit() {
+        return owner != null ? owner.getBuildLimit() : buildLimit;
+    }
+
+    @Override
+    public List<Material> getWhitelistedBlocks() {
+        return owner != null ? owner.getWhitelistedBlocks() : whitelistedBlocks;
+    }
+
+    @Override
+    public int getDeathY() {
+        return owner != null ? owner.getDeathY() : deathY;
+    }
+
+    @Override
+    public long getTime() {
+        return owner != null ? owner.getTime() : time;
+    }
+
+    @Override
+    public boolean isEnabled() {
+        return owner != null ? owner.isEnabled() : enabled;
+    }
+
+    @Override
+    public String getDisplayName() {
+        return owner != null ? owner.getDisplayName() : displayName;
+    }
+
+    public boolean isAllowedInCustomKit() {
+        return owner != null ? owner.isAllowedInCustomKit() : allowedInCustomKit;
     }
 
     @Override
@@ -104,120 +154,19 @@ public class Arena implements IArena {
 
     @Override
     public void remove() {
-
+        inUse = false;
     }
 
-    public synchronized CompletableFuture<VirtualArena> createDuplicate() {
-        CompletableFuture<VirtualArena> future = new CompletableFuture<>();
-        UUID uuid = UUID.randomUUID();
-        WorldCreator creator = new WorldCreator(uuid.toString())
-                .type(WorldType.NORMAL)
-                .generator(new ChunkGenerator() {
-                    @Override
-                    public boolean canSpawn(@NotNull World world, int x, int z) {
-                        return true;
-                    }
-
-                    @Override
-                    public @NotNull Location getFixedSpawnLocation(@NotNull World world, @NotNull Random random) {
-                        return new Location(world, 0, 0, 0);
-                    }
-
-
-                    @Override
-                    public boolean shouldGenerateNoise(@NotNull WorldInfo worldInfo, @NotNull Random random, int chunkX, int chunkZ) {
-                        return false;
-                    }
-
-                    @Override
-                    public boolean shouldGenerateSurface(@NotNull WorldInfo worldInfo, @NotNull Random random, int chunkX, int chunkZ) {
-                        return false;
-                    }
-
-                    @Override
-                    public boolean shouldGenerateCaves(@NotNull WorldInfo worldInfo, @NotNull Random random, int chunkX, int chunkZ) {
-                        return false;
-                    }
-
-                    @Override
-                    public boolean shouldGenerateDecorations(@NotNull WorldInfo worldInfo, @NotNull Random random, int chunkX, int chunkZ) {
-                        return false;
-                    }
-
-                    @Override
-                    public boolean shouldGenerateMobs(@NotNull WorldInfo worldInfo, @NotNull Random random, int chunkX, int chunkZ) {
-                        return false;
-                    }
-
-                    @Override
-                    public boolean shouldGenerateStructures(@NotNull WorldInfo worldInfo, @NotNull Random random, int chunkX, int chunkZ) {
-                        return false;
-                    }
-                })
-                .biomeProvider(new BiomeProvider() {
-                    @Override
-                    public org.bukkit.block.@NotNull Biome getBiome(@NotNull WorldInfo worldInfo, int x, int y, int z) {
-                        return org.bukkit.block.Biome.PLAINS;
-                    }
-
-                    @Override
-                    public @NotNull List<Biome> getBiomes(@NotNull WorldInfo worldInfo) {
-                        return Lists.newArrayList(org.bukkit.block.Biome.PLAINS);
-                    }
-                });
-
-        BlockChanger.createVirtualWorld(creator).thenAccept(virtualWorld -> {
-            try {
-                World world = virtualWorld.getWorld();
-
-                org.bukkit.Bukkit.getScheduler().runTask(Neptune.get(), () -> {
-                    world.setGameRule(GameRule.ANNOUNCE_ADVANCEMENTS, false);
-                    world.setGameRule(GameRule.DO_WEATHER_CYCLE, false);
-                    world.setGameRule(GameRule.DO_DAYLIGHT_CYCLE, false);
-                    world.setGameRule(GameRule.DO_IMMEDIATE_RESPAWN, true);
-                    world.setDifficulty(Difficulty.HARD);
-                });
-
-                Location min = this.min.clone();
-                min.setWorld(world);
-                Location max = this.max.clone();
-                max.setWorld(world);
-                Location redSpawn = this.redSpawn.clone();
-                redSpawn.setWorld(world);
-                Location blueSpawn = this.blueSpawn.clone();
-                blueSpawn.setWorld(world);
-
-
-                virtualWorld.paste(snapshot);
-
-                String dupName = this.name + "_" + uuid;
-
-                VirtualArena duplicate = new VirtualArena(
-                        dupName,
-                        this.displayName,
-                        redSpawn,
-                        blueSpawn,
-                        min,
-                        max,
-                        this.buildLimit,
-                        this.enabled,
-                        new ArrayList<>(this.whitelistedBlocks),
-                        this.deathY,
-                        this,
-                        virtualWorld
-                );
-
-                future.complete(duplicate);
-
-            } catch (Exception ex) {
-                future.completeExceptionally(ex);
-            }
-        }).exceptionally(ex -> {
-            future.completeExceptionally(ex);
-            return null;
-        });
-
-        return future;
+    public synchronized CompletableFuture<IArena> acquire() {
+        if (Neptune.get().isDuplicatesEnabled()) {
+            Arena duplicate = ArenaService.get().getFreeDuplicate(this);
+            if (duplicate == null) return CompletableFuture.completedFuture(null);
+            duplicate.setInUse(true);
+            return CompletableFuture.completedFuture(duplicate);
+        }
+        if (inUse) return CompletableFuture.completedFuture(null);
+        inUse = true;
+        return CompletableFuture.completedFuture(this);
     }
 
     public List<String> getWhitelistedBlocksAsString() {
@@ -228,36 +177,101 @@ public class Arena implements IArena {
         return result;
     }
 
+    @Override
+    public void write(ConfigurationSection s) {
+        s.set("displayName", displayName);
+        s.set("redSpawn", serializeOrRaw(redSpawn, redSpawnRaw));
+        s.set("blueSpawn", serializeOrRaw(blueSpawn, blueSpawnRaw));
+        s.set("enabled", enabled);
+        s.set("deathY", deathY);
+        s.set("time", time);
+        s.set("limit", buildLimit);
+        s.set("whitelistedBlocks", getWhitelistedBlocksAsString());
+        s.set("allowedInCustomKit", allowedInCustomKit);
+        s.set("min", serializeOrRaw(min, minRaw));
+        s.set("max", serializeOrRaw(max, maxRaw));
+        if (owner != null) s.set("owner", owner.getName());
+    }
+
     public void restore() {
-        if (snapshot != null) {
-            snapshot.restore(true);
+        if (Neptune.get() != null && !Neptune.get().isDuplicatesEnabled()) return;
+        if (min == null || min.getWorld() == null) return;
+        if (faweClipboard != null) {
+            Bukkit.getScheduler().runTaskAsynchronously(Neptune.get(),
+                    () -> {
+                        try {
+                            ArenaDuplicator.restore(min.getWorld(), faweClipboard);
+                        } catch (Throwable t) {
+                            Neptune.get().getLogger().warning("Failed to restore arena snapshot for " + name + ": " + t.getMessage());
+                        }
+                    });
+        } else if (owner != null && owner.getFaweClipboard() != null) {
+            int x = Math.min(min.getBlockX(), max.getBlockX());
+            int y = Math.min(min.getBlockY(), max.getBlockY());
+            int z = Math.min(min.getBlockZ(), max.getBlockZ());
+            Object clip = owner.getFaweClipboard();
+            Bukkit.getScheduler().runTaskAsynchronously(Neptune.get(),
+                    () -> {
+                        try {
+                            ArenaDuplicator.restoreAt(min.getWorld(), clip, x, y, z);
+                        } catch (Throwable t) {
+                            Neptune.get().getLogger().warning("Failed to restore arena snapshot for " + name + ": " + t.getMessage());
+                        }
+                    });
         }
+    }
+
+    public boolean isDoneLoading() {
+        if (Neptune.get() != null && !Neptune.get().isDuplicatesEnabled()) return true;
+        return doneLoading;
+    }
+
+    public void capture() {
+        if (min == null || max == null) return;
+        if (owner != null) {
+            this.doneLoading = true;
+            return;
+        }
+        if (Neptune.get() != null && !Neptune.get().isDuplicatesEnabled()) {
+            this.faweClipboard = null;
+            this.doneLoading = true;
+            return;
+        }
+        this.doneLoading = false;
+        Bukkit.getScheduler().runTaskAsynchronously(Neptune.get(), () -> {
+            try {
+                if (owner == null) {
+                    this.faweClipboard = ArenaDuplicator.capture(min.getWorld(), min, max);
+                }
+            } catch (Throwable t) {
+                this.faweClipboard = null;
+                Neptune.get().getLogger().warning("Failed to capture arena snapshot for " + name + ": " + t.getMessage());
+            } finally {
+                this.doneLoading = true;
+            }
+        });
     }
 
     public void setMin(Location min) {
         this.min = min;
-        if (min != null && max != null) {
-            this.doneLoading = false;
-            CuboidSnapshot.create(min, max).thenAccept(cuboidSnapshot -> {
-                this.snapshot = cuboidSnapshot;
-                this.doneLoading = true;
-            });
-        }
+        this.minRaw = null;
+        capture();
     }
 
     public void setMax(Location max) {
         this.max = max;
-        if (min != null && max != null) {
-            this.doneLoading = false;
-            CuboidSnapshot.create(min, max).thenAccept(cuboidSnapshot -> {
-                this.snapshot = cuboidSnapshot;
-                this.doneLoading = true;
-            });
-        }
+        this.maxRaw = null;
+        capture();
+    }
+
+    public void setMaxDirect(Location max) {
+        this.max = max;
+        this.maxRaw = null;
     }
 
     public void setRedSpawn(Location redSpawn) {
         this.redSpawn = redSpawn;
+        this.redSpawnRaw = null;
         if (buildLimit == 68321) {
             this.buildLimit = redSpawn.getBlockY() + 5;
         }
@@ -265,9 +279,17 @@ public class Arena implements IArena {
 
     public void setBlueSpawn(Location blueSpawn) {
         this.blueSpawn = blueSpawn;
+        this.blueSpawnRaw = null;
         if (buildLimit == 68321) {
             this.buildLimit = blueSpawn.getBlockY() + 5;
         }
+    }
+
+    private static String serializeOrRaw(Location location, String raw) {
+        if (location != null) {
+            return LocationUtil.serialize(location);
+        }
+        return raw == null ? "" : raw;
     }
 
     public void delete(boolean save) {

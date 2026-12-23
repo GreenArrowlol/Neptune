@@ -34,6 +34,7 @@ public class GameData implements IGameData {
     private Gson gson;
     private Kit kitEditor;
     private Party party;
+    private boolean partyChatEnabled;
     private GlobalStats globalStats;
     private String lastPlayedKit;
 
@@ -53,11 +54,7 @@ public class GameData implements IGameData {
     }
 
     public KitData get(Kit kit) {
-        if (!kitData.containsKey(kit)) {
-            kitData.put(kit, new KitData());
-        }
-
-        return kitData.get(kit);
+        return kitData.computeIfAbsent(kit, k -> new KitData());
     }
 
     @Override
@@ -89,16 +86,16 @@ public class GameData implements IGameData {
         return kitData;
     }
 
-    public boolean run(Kit kit, boolean won) {
+    public boolean run(Kit kit, boolean won, int opponentElo) {
         lastPlayedKit = kit.getName();
         KitData kitData = this.kitData.get(kit);
 
         boolean value = false;
 
         if (won) {
-            value = updateWin(kitData);
+            value = updateWins(kitData, opponentElo);
         } else {
-            updateLosses(kitData);
+            updateLosses(kitData, opponentElo);
         }
 
         globalStats.update();
@@ -106,15 +103,15 @@ public class GameData implements IGameData {
         return value;
     }
 
-    private boolean updateWin(KitData kitData) {
-        kitData.setKills(kitData.getKills() + 1);
+    private boolean updateWins(KitData kitData, int opponentElo) {
+        kitData.setWins(kitData.getWins() + 1);
         updateWinStreak(kitData, true);
-        return kitData.updateElo(true);
+        return kitData.updateElo(true, opponentElo);
     }
 
-    private void updateLosses(KitData kitData) {
-        kitData.setDeaths(kitData.getDeaths() + 1);
-        kitData.updateElo(false);
+    private void updateLosses(KitData kitData, int opponentElo) {
+        kitData.setLosses(kitData.getLosses() + 1);
+        kitData.updateElo(false, opponentElo);
         updateWinStreak(kitData, false);
     }
 
@@ -124,6 +121,9 @@ public class GameData implements IGameData {
 
             if (kitData.getCurrentStreak() > kitData.getBestStreak()) {
                 kitData.setBestStreak(kitData.getCurrentStreak());
+            }
+            if (globalStats.getBestStreak() < kitData.getCurrentStreak()) {
+                globalStats.setBestStreak(kitData.getCurrentStreak());
             }
         } else {
             kitData.setCurrentStreak(kitData.getCurrentStreak() + 1);
@@ -166,7 +166,7 @@ public class GameData implements IGameData {
 
     public void addHistory(MatchHistory matchHistory) {
         if (matchHistories.size() >= 7) {
-            matchHistories.remove(0);
+            matchHistories.removeFirst();
         }
         matchHistories.add(matchHistory);
     }

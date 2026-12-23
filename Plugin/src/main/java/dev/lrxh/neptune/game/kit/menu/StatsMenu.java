@@ -5,9 +5,13 @@ import dev.lrxh.neptune.game.kit.Kit;
 import dev.lrxh.neptune.game.kit.KitService;
 import dev.lrxh.neptune.game.kit.impl.KitRule;
 import dev.lrxh.neptune.game.kit.menu.button.StatButton;
+import dev.lrxh.neptune.utils.CC;
 import dev.lrxh.neptune.utils.menu.Button;
 import dev.lrxh.neptune.utils.menu.Filter;
 import dev.lrxh.neptune.utils.menu.Menu;
+import net.kyori.adventure.text.Component;
+
+import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 
@@ -28,8 +32,8 @@ public class StatsMenu extends Menu {
     }
 
     @Override
-    public String getTitle(Player player) {
-        return MenusLocale.STAT_TITLE.getString().replace("<player>", target.getName());
+    public Component getTitle(Player player) {
+        return CC.returnMessage(player, MenusLocale.STAT_TITLE.getString(), Placeholder.unparsed("target", target.getName()));
     }
 
     @Override

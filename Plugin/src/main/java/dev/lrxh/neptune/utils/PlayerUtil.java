@@ -7,6 +7,7 @@ import dev.lrxh.neptune.profile.impl.Profile;
 import lombok.experimental.UtilityClass;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.TextComponent;
+import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
 import net.kyori.adventure.title.Title;
 import org.bukkit.Bukkit;
 import org.bukkit.GameMode;
@@ -103,19 +104,25 @@ public class PlayerUtil {
         return itemStack;
     }
 
-    public void sendMessage(UUID playerUUID, Component message) {
-        Player player = Bukkit.getPlayer(playerUUID);
-        if (player == null)
-            return;
-
-        player.sendMessage(message);
-    }
-
     public void sendMessage(UUID playerUUID, String message) {
         Player player = Bukkit.getPlayer(playerUUID);
         if (player == null)
             return;
-        player.sendMessage(CC.color(message));
+        player.sendMessage(CC.returnMessage(player, message));
+    }
+
+    public void sendMessage(UUID playerUUID, Component message) {
+        Player player = Bukkit.getPlayer(playerUUID);
+        if (player == null)
+            return;
+        player.sendMessage(CC.returnMessage(player, message));
+    }
+
+    public void sendMessage(UUID playerUUID, String message, TagResolver resolver) {
+        Player player = Bukkit.getPlayer(playerUUID);
+        if (player == null)
+            return;
+        player.sendMessage(CC.returnMessage(player, message, resolver));
     }
 
     public void sendTitle(Player player, TextComponent header, TextComponent footer, int duration) {

@@ -1,25 +1,6 @@
 package dev.lrxh.neptune.game.match;
 
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Set;
-import java.util.UUID;
-import java.util.function.Consumer;
-
-import org.bukkit.Bukkit;
-import org.bukkit.GameMode;
-import org.bukkit.Location;
-import org.bukkit.Sound;
-import org.bukkit.attribute.Attribute;
-import org.bukkit.block.data.BlockData;
-import org.bukkit.entity.Entity;
-import org.bukkit.entity.Player;
-import org.bukkit.scoreboard.Criteria;
-import org.bukkit.scoreboard.DisplaySlot;
-import org.bukkit.scoreboard.Objective;
-
+import dev.lrxh.api.arena.IArena;
 import dev.lrxh.api.events.MatchSpectatorAddEvent;
 import dev.lrxh.api.events.MatchSpectatorRemoveEvent;
 import dev.lrxh.api.match.IMatch;
@@ -28,8 +9,10 @@ import dev.lrxh.neptune.API;
 import dev.lrxh.neptune.Neptune;
 import dev.lrxh.neptune.configs.impl.MessagesLocale;
 import dev.lrxh.neptune.configs.impl.ScoreboardLocale;
+import dev.lrxh.neptune.feature.event.AutomatedEvent;
+import dev.lrxh.neptune.feature.event.EventService;
+import dev.lrxh.neptune.feature.event.EventState;
 import dev.lrxh.neptune.feature.hotbar.HotbarService;
-import dev.lrxh.neptune.game.arena.VirtualArena;
 import dev.lrxh.neptune.game.kit.Kit;
 import dev.lrxh.neptune.game.kit.impl.KitRule;
 import dev.lrxh.neptune.game.match.impl.MatchState;
@@ -39,17 +22,34 @@ import dev.lrxh.neptune.game.match.impl.participant.Participant;
 import dev.lrxh.neptune.game.match.impl.participant.ParticipantColor;
 import dev.lrxh.neptune.game.match.impl.solo.SoloFightMatch;
 import dev.lrxh.neptune.game.match.impl.team.TeamFightMatch;
+import dev.lrxh.neptune.profile.data.KitData;
 import dev.lrxh.neptune.profile.data.ProfileState;
 import dev.lrxh.neptune.profile.impl.Profile;
-import dev.lrxh.neptune.providers.clickable.Replacement;
-import dev.lrxh.neptune.providers.placeholder.PlaceholderUtil;
 import dev.lrxh.neptune.utils.CC;
 import dev.lrxh.neptune.utils.PlayerUtil;
 import dev.lrxh.neptune.utils.Time;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
 import lombok.Setter;
+import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.TextComponent;
+import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
+import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
+import org.bukkit.*;
+import org.bukkit.attribute.Attribute;
+import org.bukkit.attribute.AttributeInstance;
+import org.bukkit.block.data.BlockData;
+import org.bukkit.entity.Entity;
+import org.bukkit.entity.Item;
+import org.bukkit.entity.Player;
+import org.bukkit.entity.Projectile;
+import org.bukkit.scoreboard.Criteria;
+import org.bukkit.scoreboard.DisplaySlot;
+import org.bukkit.scoreboard.Objective;
+
+import java.util.*;
+import java.util.function.Consumer;
+import java.util.logging.Level;
 
 @AllArgsConstructor
 @Getter
@@ -60,13 +60,14 @@ public abstract class Match implements IMatch {
     private final HashSet<Location> placedBlocks = new HashSet<>();
     private final HashMap<Location, BlockData> changes = new HashMap<>();
     private final Set<Location> liquids = new HashSet<>();
-    private final HashSet<Entity> entities = new HashSet<>();
+    private final List<Entity> entities = new ArrayList<>();
     private final Time time = new Time();
     private MatchState state;
-    private VirtualArena arena;
+    private IArena arena;
     private Kit kit;
     private List<Participant> participants;
     private int rounds;
+    private int currentRound;
     private boolean duel;
     private boolean ended;
 
@@ -101,72 +102,32 @@ public abstract class Match implements IMatch {
     }
 
     public Participant getParticipant(Player player) {
-        for (Participant participant : participants) {
-            if (participant.getPlayerUUID().equals(player.getUniqueId())) {
-                return participant;
-            }
-        }
-        return null;
+        return getParticipant(player.getUniqueId());
     }
 
-    public void sendTitle(TextComponent header, TextComponent footer, int duration) {
-        forEachParticipant(participant -> PlayerUtil.sendTitle(participant.getPlayer(), header, footer, duration));
+    @Override
+    public int getCurrentRound() {
+        return currentRound;
     }
 
-    public void sendMessage(MessagesLocale message, Replacement... replacements) {
-        forEachParticipant(participant -> message.send(participant.getPlayerUUID(), replacements));
-        forEachSpectator(player -> message.send(player.getUniqueId(), replacements));
-    }
-
-    public void addSpectator(Player player, Player target, boolean sendMessage, boolean add) {
-        Profile profile = API.getProfile(player);
-
-        profile.setState(ProfileState.IN_SPECTATOR);
-        profile.setMatch(this);
-
-        if (add)
-            spectators.add(player.getUniqueId());
-
-        showPlayerForSpectators();
-
-        if (sendMessage)
-            broadcast(MessagesLocale.SPECTATE_START, new Replacement("<player>", player.getName()));
-
-        player.setHealth(20);
-        player.setFoodLevel(20);
-        player.setCollidable(false);
-        player.teleportAsync(target.getLocation()).thenAccept(success -> {
-            if (!success)
-                return;
-
-            forEachPlayer(alivePlayer -> {
-                if (!alivePlayer.equals(player)) {
-                    player.showPlayer(Neptune.get(), alivePlayer);
-                    alivePlayer.hidePlayer(Neptune.get(), player);
-                }
-            });
-
-            Bukkit.getScheduler().runTaskLater(Neptune.get(), () -> {
-                player.setAllowFlight(true);
-                player.setFlying(true);
-            }, 5L);
-        });
-
-        player.setGameMode(GameMode.SURVIVAL);
-        player.setAllowFlight(true);
-        player.setFlying(true);
-
-        HotbarService.get().giveItems(player);
-
-        MatchSpectatorAddEvent event = new MatchSpectatorAddEvent(this, player);
-        Bukkit.getPluginManager().callEvent(event);
+    @Override
+    public boolean isSpectator(UUID playerUUID) {
+        return spectators.contains(playerUUID);
     }
 
     public void showPlayerForSpectators() {
-        forEachSpectator(spectator -> forEachPlayer(alivePlayer -> {
-            spectator.showPlayer(Neptune.get(), alivePlayer);
-            alivePlayer.hidePlayer(Neptune.get(), spectator);
-        }));
+        List<Player> alivePlayers = new ArrayList<>();
+        forEachPlayer(alivePlayers::add);
+
+        List<Player> spectatorPlayers = new ArrayList<>();
+        forEachSpectator(spectatorPlayers::add);
+
+        for (Player spectator : spectatorPlayers) {
+            for (Player alivePlayer : alivePlayers) {
+                spectator.showPlayer(Neptune.get(), alivePlayer);
+                alivePlayer.hidePlayer(Neptune.get(), spectator);
+            }
+        }
     }
 
     public void forEachPlayer(Consumer<Player> action) {
@@ -212,58 +173,143 @@ public abstract class Match implements IMatch {
         arena.restore();
     }
 
-    public List<String> getScoreboard(UUID playerUUID) {
+    public void sendTitle(TextComponent header, TextComponent footer, int duration) {
+        forEachParticipant(participant -> PlayerUtil.sendTitle(participant.getPlayer(), header, footer, duration));
+    }
+
+    public void sendMessage(MessagesLocale message) {
+        forEachParticipant(participant -> message.send(participant.getPlayerUUID(), TagResolver.empty()));
+        forEachSpectator(player -> message.send(player.getUniqueId(), TagResolver.empty()));
+    }
+
+    public void sendMessage(MessagesLocale message, TagResolver resolver) {
+        forEachParticipant(participant -> message.send(participant.getPlayerUUID(), resolver));
+        forEachSpectator(player -> message.send(player.getUniqueId(), resolver));
+    }
+
+    public void addSpectator(Player player, Player target, boolean sendMessage, boolean add) {
+        Profile profile = API.getProfile(player);
+
+        profile.setState(ProfileState.IN_SPECTATOR);
+        profile.setMatch(this);
+
+        if (add)
+            spectators.add(player.getUniqueId());
+
+        showPlayerForSpectators();
+
+        if (sendMessage)
+            broadcast(MessagesLocale.SPECTATE_START, Placeholder.unparsed("player", player.getName()));
+
+        player.setHealth(20);
+        player.setFoodLevel(20);
+        player.setCollidable(false);
+        player.teleportAsync(target.getLocation()).thenAccept(success -> {
+            if (!success)
+                return;
+
+            forEachPlayer(alivePlayer -> {
+                if (!alivePlayer.equals(player)) {
+                    player.showPlayer(Neptune.get(), alivePlayer);
+                    alivePlayer.hidePlayer(Neptune.get(), player);
+                }
+            });
+
+            Bukkit.getScheduler().runTaskLater(Neptune.get(), () -> {
+                player.setAllowFlight(true);
+                player.setFlying(true);
+            }, 5L);
+        });
+
+        player.setGameMode(GameMode.SURVIVAL);
+        player.setAllowFlight(true);
+        player.setFlying(true);
+
+        HotbarService.get().giveItems(player);
+
+        MatchSpectatorAddEvent event = new MatchSpectatorAddEvent(this, player);
+        Bukkit.getPluginManager().callEvent(event);
+    }
+
+    public List<Component> getScoreboard(UUID playerUUID) {
         Player player = Bukkit.getPlayer(playerUUID);
         if (player == null)
             return new ArrayList<>();
 
-        if (this instanceof SoloFightMatch) {
-            MatchState matchState = this.getState();
+        // Check if this match is part of an active event
+        AutomatedEvent activeEvent = EventService.get().getActiveEvent();
+        if (activeEvent != null && activeEvent.getState() == EventState.ACTIVE) {
+            Participant participant = getParticipant(playerUUID);
+            if (participant != null && activeEvent.getParticipants().contains(playerUUID)) {
+                return switch (activeEvent.getType()) {
+                    case LMS -> CC.getComponentsArray(player, ScoreboardLocale.IN_EVENT_LMS.getStringList());
+                    case TOURNAMENT ->
+                            CC.getComponentsArray(player, ScoreboardLocale.IN_EVENT_TOURNAMENT.getStringList());
+                };
+            }
+        }
 
-            if (kit.is(KitRule.BEST_OF_THREE) && matchState.equals(MatchState.STARTING)) {
-                return PlaceholderUtil.format(new ArrayList<>(ScoreboardLocale.IN_GAME_BEST_OF.getStringList()),
-                        player);
-            }
+        switch (this) {
+            case SoloFightMatch soloFightMatch -> {
+                MatchState matchState = this.getState();
 
-            switch (matchState) {
-                case STARTING:
-                    return PlaceholderUtil.format(new ArrayList<>(ScoreboardLocale.IN_GAME_STARTING.getStringList()),
-                            player);
-                case IN_ROUND:
-                    if (this.getRounds() > 1) {
-                        return PlaceholderUtil.format(new ArrayList<>(ScoreboardLocale.IN_GAME_BEST_OF.getStringList()),
-                                player);
-                    }
-                    if (this.getKit().is(KitRule.BOXING)) {
-                        return PlaceholderUtil.format(new ArrayList<>(ScoreboardLocale.IN_GAME_BOXING.getStringList()),
-                                player);
-                    }
-                    if (this.getKit().is(KitRule.BED_WARS)) {
-                        return PlaceholderUtil.format(new ArrayList<>(ScoreboardLocale.IN_GAME_BEDWARS.getStringList()),
-                                player);
-                    }
-                    return PlaceholderUtil.format(new ArrayList<>(ScoreboardLocale.IN_GAME.getStringList()), player);
-                case ENDING:
-                    return PlaceholderUtil.format(new ArrayList<>(ScoreboardLocale.IN_GAME_ENDED.getStringList()),
-                            player);
-                default:
-                    break;
+                if (this.getKit().is(KitRule.BRIDGES)) {
+                    Participant participant = getParticipant(playerUUID);
+                    return CC.getComponentsArray(player, BridgesService.scoreboard(this, participant,
+                            ScoreboardLocale.IN_GAME_BRIDGES.getStringList()));
+                }
+
+                if (getRounds() > 1 && matchState.equals(MatchState.STARTING)) {
+                    return CC.getComponentsArray(player, ScoreboardLocale.IN_GAME_BEST_OF.getStringList());
+                }
+
+                switch (matchState) {
+                    case STARTING:
+                        return CC.getComponentsArray(player, ScoreboardLocale.IN_GAME_STARTING.getStringList());
+                    case IN_ROUND:
+                        if (this.getRounds() > 1) {
+                            return CC.getComponentsArray(player, ScoreboardLocale.IN_GAME_BEST_OF.getStringList());
+                        }
+                        if (this.getKit().is(KitRule.BOXING)) {
+                            return CC.getComponentsArray(player, ScoreboardLocale.IN_GAME_BOXING.getStringList());
+                        }
+                        if (this.getKit().is(KitRule.BED_WARS)) {
+                            return CC.getComponentsArray(player, ScoreboardLocale.IN_GAME_BEDWARS.getStringList());
+                        }
+                        return CC.getComponentsArray(player, ScoreboardLocale.IN_GAME.getStringList());
+                    case ENDING:
+                        String winnerName = getWinnerName();
+                        String loserName = getLoserName();
+                        return CC.getComponentsArray(player, ScoreboardLocale.IN_GAME_ENDED.getStringList()
+                                .stream()
+                                .map(str -> str
+                                        .replace("<winner>", winnerName)
+                                        .replace("<loser>", loserName))
+                                .toList());
+                    default:
+                        break;
+                }
             }
-        } else if (this instanceof TeamFightMatch) {
-            if (this.getKit().is(KitRule.BED_WARS)) {
-                return PlaceholderUtil.format(new ArrayList<>(ScoreboardLocale.IN_GAME_BEDWARS_TEAM.getStringList()),
-                        player);
-            } else if (this.getKit().is(KitRule.BOXING)) {
-                return PlaceholderUtil.format(new ArrayList<>(ScoreboardLocale.IN_GAME_BOXING_TEAM.getStringList()),
-                        player);
+            case TeamFightMatch teamFightMatch -> {
+                if (this.getKit().is(KitRule.BRIDGES)) {
+                    Participant participant = getParticipant(playerUUID);
+                    return CC.getComponentsArray(player, BridgesService.scoreboard(this, participant,
+                            ScoreboardLocale.IN_GAME_BRIDGES_TEAM.getStringList()));
+                } else if (this.getKit().is(KitRule.BED_WARS)) {
+                    return CC.getComponentsArray(player, ScoreboardLocale.IN_GAME_BEDWARS_TEAM.getStringList());
+                } else if (this.getKit().is(KitRule.BOXING)) {
+                    return CC.getComponentsArray(player, ScoreboardLocale.IN_GAME_BOXING_TEAM.getStringList());
+                }
+                return CC.getComponentsArray(player, ScoreboardLocale.IN_GAME_TEAM.getStringList());
             }
-            return PlaceholderUtil.format(new ArrayList<>(ScoreboardLocale.IN_GAME_TEAM.getStringList()), player);
-        } else if (this instanceof FfaFightMatch) {
-            if (this.getKit().is(KitRule.BOXING)) {
-                return PlaceholderUtil.format(new ArrayList<>(ScoreboardLocale.IN_GAME_BOXING_FFA.getStringList()),
-                        player);
+            case FfaFightMatch ffaFightMatch -> {
+                if (this.getKit().is(KitRule.BOXING)) {
+                    return CC.getComponentsArray(player, ScoreboardLocale.IN_GAME_BOXING_FFA.getStringList());
+                }
+                return CC.getComponentsArray(player, ScoreboardLocale.IN_GAME_FFA.getStringList());
             }
-            return PlaceholderUtil.format(new ArrayList<>(ScoreboardLocale.IN_GAME_FFA.getStringList()), player);
+            default -> {
+            }
         }
 
         return null;
@@ -283,10 +329,15 @@ public abstract class Match implements IMatch {
         PlayerUtil.teleportToSpawn(playerUUID);
         player.setCollidable(true);
 
+        Participant participant = getParticipant(playerUUID);
+        if (participant != null) {
+            participant.setLeft(true);
+        }
+
         profile.setState(profile.getGameData().getParty() == null ? ProfileState.IN_LOBBY : ProfileState.IN_PARTY);
 
         if (sendMessage) {
-            broadcast(MessagesLocale.SPECTATE_STOP, new Replacement("<player>", player.getName()));
+            broadcast(MessagesLocale.SPECTATE_STOP, Placeholder.unparsed("player", player.getName()));
         }
         MatchSpectatorRemoveEvent event = new MatchSpectatorRemoveEvent(this, player);
         Bukkit.getPluginManager().callEvent(event);
@@ -297,39 +348,45 @@ public abstract class Match implements IMatch {
         if (player == null)
             return;
         Profile profile = API.getProfile(playerUUID);
+        Participant participant = getParticipant(playerUUID);
+        if (profile == null || participant == null)
+            return;
         profile.setMatch(this);
         profile.setState(ProfileState.IN_GAME);
         PlayerUtil.reset(player);
-        Participant participant = getParticipant(playerUUID);
+        player.setCollidable(true);
         participant.setLastAttacker(null);
         kit.giveLoadout(participant);
-        player.getAttribute(Attribute.MAX_HEALTH).setBaseValue(kit.getHealth());
-        player.setHealth(kit.getHealth());
+        AttributeInstance maxHealthAttribute = player.getAttribute(Attribute.MAX_HEALTH);
+        if (maxHealthAttribute != null) {
+            maxHealthAttribute.setBaseValue(kit.getHealth());
+        }
+        double maxHealth = maxHealthAttribute != null ? maxHealthAttribute.getValue() : kit.getHealth();
+        player.setHealth(Math.min(kit.getHealth(), maxHealth));
         player.sendHealthUpdate();
     }
 
-    public void broadcast(MessagesLocale messagesLocale, Replacement... replacements) {
-        forEachParticipant(participant -> messagesLocale.send(participant.getPlayerUUID(), replacements));
+    public void broadcast(MessagesLocale messagesLocale, TagResolver resolver) {
+        forEachParticipant(participant -> messagesLocale.send(participant.getPlayerUUID(), resolver));
 
-        forEachSpectator(player -> messagesLocale.send(player.getUniqueId(), replacements));
+        forEachSpectator(player -> messagesLocale.send(player.getUniqueId(), resolver));
     }
 
     @Override
     public void broadcast(String message) {
-        forEachParticipant(participant -> participant.sendMessage(CC.color(message)));
+        forEachParticipant(participant -> PlayerUtil.sendMessage(participant.getPlayerUUID(), message));
 
-        forEachSpectator(player -> player.sendMessage(CC.color(message)));
+        forEachSpectator(player -> PlayerUtil.sendMessage(player.getUniqueId(), message));
     }
 
     public void checkRules() {
+        boolean freeze = state != null && state.equals(MatchState.STARTING) && (kit.is(KitRule.DENY_MOVEMENT)
+                || kit.is(KitRule.BRIDGES))
+                && !(this instanceof FfaFightMatch);
         forEachParticipant(participant -> {
-            if (!(this instanceof FfaFightMatch)) {
-                if (kit.is(KitRule.DENY_MOVEMENT)) {
-                    participant.toggleFreeze();
-                }
-            }
+            participant.setFrozen(freeze);
             if (kit.is(KitRule.SHOW_HP)) {
-                if (state.equals(MatchState.STARTING)) {
+                if (MatchState.STARTING.equals(state)) {
                     showHealth();
                 }
             }
@@ -395,16 +452,52 @@ public abstract class Match implements IMatch {
     }
 
     public void removeEntities() {
-        for (Entity entity : new HashSet<>(entities)) {
-            if (entity == null)
-                continue;
-            entity.remove();
-            entities.remove(entity);
+        for (Entity entity : new ArrayList<>(entities)) {
+            if (entity != null)
+                entity.remove();
+        }
+        entities.clear();
+
+        // Sweep arena bounds for any untracked item entities
+        if (arena != null) {
+            Location min = arena.getMin();
+            Location max = arena.getMax();
+            if (min != null && max != null && min.getWorld() != null) {
+                World world = min.getWorld();
+                double cx = (min.getX() + max.getX() + 1) / 2.0;
+                double cy = (min.getY() + max.getY() + 1) / 2.0;
+                double cz = (min.getZ() + max.getZ() + 1) / 2.0;
+                double rx = (max.getX() + 1 - min.getX()) / 2.0;
+                double ry = (max.getY() + 1 - min.getY()) / 2.0;
+                double rz = (max.getZ() + 1 - min.getZ()) / 2.0;
+                for (Entity nearby : new ArrayList<>(world.getNearbyEntities(
+                        new Location(world, cx, cy, cz), rx, ry, rz))) {
+                    if (nearby instanceof Item || nearby instanceof Projectile) {
+                        nearby.remove();
+                    }
+                }
+            }
         }
     }
 
     public void setupParticipants() {
-        forEachPlayer(player -> setupPlayer(player.getUniqueId()));
+        for (Participant participant : new ArrayList<>(participants)) {
+            try {
+                Player player = participant.getPlayer();
+                if (player == null) continue;
+                setupPlayer(player.getUniqueId());
+            } catch (Exception e) {
+                Neptune.get().getLogger().log(Level.WARNING, "Failed to setup participant "
+                        + participant.getPlayerUUID() + " for match " + uuid, e);
+                try {
+                    Profile profile = API.getProfile(participant.getPlayerUUID());
+                    if (profile != null && profile.getMatch() == this) {
+                        profile.setMatch(null);
+                    }
+                } catch (Exception ignored) {
+                }
+            }
+        }
         forEachParticipant(par -> {
             par.reset();
             showParticipant(par);
@@ -418,55 +511,43 @@ public abstract class Match implements IMatch {
         if (deathMessage.isEmpty() && deathCause != null) {
             broadcast(
                     deadParticipant.getDeathCause().getMessage(),
-                    new Replacement("<player>", deadParticipant.getNameColored()),
-                    new Replacement("<killer>", deadParticipant.getLastAttackerName()));
+                    TagResolver.resolver(
+                            Placeholder.unparsed("player", deadParticipant.getNameColored()),
+                            Placeholder.unparsed("killer", deadParticipant.getLastAttackerName())
+                    ));
         } else {
             broadcast(deathMessage);
         }
     }
 
-    public void teleportToPositions(Runnable onComplete) {
-        int[] remaining = {participants.size()};
-        
+    public void teleportToPositions() {
         for (Participant participant : participants) {
-            teleportPlayerToPosition(participant, () -> {
-                remaining[0]--;
-                if (remaining[0] <= 0 && onComplete != null) {
-                    onComplete.run();
-                }
-            });
-        }
-        
-        if (participants.isEmpty() && onComplete != null) {
-            onComplete.run();
+            teleportPlayerToPosition(participant);
         }
     }
 
-    public void teleportPlayerToPosition(Participant participant, Runnable onComplete) {
+    public void teleportPlayerToPosition(Participant participant) {
         Location location = participant.getColor().equals(ParticipantColor.RED) ? arena.getRedSpawn()
                 : arena.getBlueSpawn();
 
         Player player = participant.getPlayer();
-        if (player == null) {
-            if (onComplete != null) onComplete.run();
+        if (player == null)
             return;
-        }
-
-        location.getWorld().getChunkAtAsync(location).thenAccept(chunk -> {
-            if (player.isOnline()) {
-                player.teleport(location);
-            }
-            if (onComplete != null) onComplete.run();
-        });
+        player.teleport(location);
     }
 
-    public void teleportToPositions() {
-        teleportToPositions(null);
+    protected void handleLeaveToLobby(Participant participant) {
+        participant.setLeft(true);
+        PlayerUtil.reset(participant.getPlayer());
+        PlayerUtil.teleportToSpawn(participant.getPlayerUUID());
+        Profile profile = API.getProfile(participant.getPlayerUUID());
+        profile.setState(profile.getGameData().getParty() == null ? ProfileState.IN_LOBBY : ProfileState.IN_PARTY);
+        profile.setMatch(null);
     }
 
-    public void teleportPlayerToPosition(Participant participant) {
-        teleportPlayerToPosition(participant, null);
-    }
+    public abstract String getWinnerName();
+
+    public abstract String getLoserName();
 
     public abstract void win(Participant winner);
 
@@ -483,4 +564,16 @@ public abstract class Match implements IMatch {
     public abstract void breakBed(Participant participant, Participant breaker);
 
     public abstract void sendTitle(Participant participant, TextComponent header, TextComponent footer, int duration);
+
+    public void incrementKills(Participant participant) {
+        KitData kitData = participant.getProfile().getGameData().get(getKit());
+        kitData.setKills(kitData.getKills() + 1);
+    }
+
+    public void incrementDeaths(Participant participant) {
+        KitData kitData = participant.getProfile().getGameData().get(getKit());
+        kitData.setDeaths(kitData.getDeaths() + 1);
+        if (participant.getLastAttacker() != null)
+            incrementKills(participant.getLastAttacker());
+    }
 }

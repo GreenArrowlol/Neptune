@@ -22,6 +22,15 @@ public class ArenaSetDeathYButton extends Button {
     }
 
     @Override
+    public ItemStack getItemStack(Player player) {
+        return new ItemBuilder(Material.GOLD_INGOT)
+                .name("&cSet Arena Death Y")
+                .lore("&7Click to set the Y level where players die from falling out of the arena")
+                .build();
+    }
+
+
+    @Override
     public void onClick(ClickType type, Player player) {
         Profile profile = API.getProfile(player);
         profile.getArenaProcedure().setArena(arena);
@@ -29,10 +38,5 @@ public class ArenaSetDeathYButton extends Button {
         player.sendMessage(CC.info("Go to lowest point of the arena and type &aDone"));
 
         player.closeInventory();
-    }
-
-    @Override
-    public ItemStack getItemStack(Player player) {
-        return new ItemBuilder(Material.GOLD_INGOT).name("&cSet Arena Death Y").build();
     }
 }

@@ -12,7 +12,6 @@ import org.bukkit.entity.Player;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 
 public class KitRulesMenu extends Menu {
     private final Kit kit;
@@ -27,8 +26,8 @@ public class KitRulesMenu extends Menu {
         List<Button> buttons = new ArrayList<>();
         int i = 0;
 
-        for (Map.Entry<KitRule, Boolean> entry : kit.getRules().entrySet()) {
-            buttons.add(new KitRuleButton(i++, kit, entry.getKey()));
+        for (KitRule rule : KitRule.values()) {
+            buttons.add(new KitRuleButton(i++, kit, rule));
         }
 
         buttons.add(new KitRoundsButton(getSize() - 5, kit));

@@ -107,9 +107,10 @@ public abstract class Menu {
             this.inventory = Bukkit.createInventory(player, size, title);
             player.openInventory(inventory);
 
-            fullUpdate(player);
-
+            // Registered before the items are built, so an error there cannot leave a menu players can take items from.
             MenuService.get().add(player, this);
+
+            fullUpdate(player);
         });
     }
 
